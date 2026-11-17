@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import {
   ReactFlow,
   Background,
@@ -10,10 +10,14 @@ import {
   type Edge,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { TimelineResponse, TimelineNode } from "@/types/timeline";
+import { TimelineResponse, TimelineNode, TimelineSnapshot } from "@/types/timeline";
+import { loadTimeline, saveTimeline } from "@/lib/timelineCache";
+import mockTimeline from "@/mocks/timeline.json";
 
 export interface TimelineDagProps {
   timeline?: TimelineResponse;
+  initialTimeline?: TimelineResponse;
+  initialData?: TimelineResponse;
   data?: TimelineResponse;
   branch_info?: TimelineResponse["branch_info"];
   nodes?: TimelineResponse["nodes"];
@@ -72,10 +76,48 @@ function getNodeStyle(
 export default function TimelineDag(props: TimelineDagProps) {
   const [selectedTick, setSelectedTick] = useState<number>(0);
 
-  const timeline =
+  const initialTimeline =
+    props.initialTimeline ??
+    props.initialData ??
     props.timeline ??
     props.data ??
-    (props.nodes ? (props as unknown as TimelineResponse) : undefined);
+    (props.nodes
+      ? (props as unknown as TimelineResponse)
+      : (mockTimeline as TimelineResponse));
+
+  const [timeline, setTimeline] = useState<TimelineResponse>(initialTimeline);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function initTimeline() {
+      try {
+        const cached = await loadTimeline("main");
+        if (!isMounted) return;
+
+        if (cached) {
+          setTimeline(cached);
+        } else {
+          const data =
+            props.initialTimeline ??
+            props.initialData ??
+            props.timeline ??
+            props.data ??
+            (mockTimeline as TimelineResponse);
+          setTimeline(data);
+          await saveTimeline("main", data);
+        }
+      } catch (err) {
+        console.warn("Failed to load or save timeline in cache:", err);
+      }
+    }
+
+    initTimeline();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   const timelineNodes = useMemo(
     () => timeline?.nodes ?? props.nodes ?? [],
@@ -129,19 +171,41 @@ export default function TimelineDag(props: TimelineDagProps) {
     }));
   }, [timelineEdges]);
 
-  const selectedNode = useMemo(() => {
-    return timelineNodes.find(
-      (node) => node.branch_id === "main" && node.lamport_tick === selectedTick
-    );
-  }, [timelineNodes, selectedTick]);
+  const tickMap = useMemo(() => {
+    const map = new Map<
+      number,
+      { node?: TimelineNode; snapshot?: TimelineSnapshot }
+    >();
 
-  const snapshot = useMemo(() => {
-    return (
-      snapshotsByTick[selectedTick] ??
-      snapshotsByTick[String(selectedTick)] ??
-      undefined
-    );
-  }, [snapshotsByTick, selectedTick]);
+    for (const node of timelineNodes) {
+      const existing = map.get(node.lamport_tick);
+      if (!existing?.node || node.branch_id === "main") {
+        map.set(node.lamport_tick, {
+          ...existing,
+          node,
+        });
+      }
+    }
+
+    if (snapshotsByTick) {
+      for (const [key, snap] of Object.entries(snapshotsByTick)) {
+        const tick = Number(key);
+        if (!Number.isNaN(tick)) {
+          const existing = map.get(tick);
+          map.set(tick, {
+            ...existing,
+            snapshot: snap,
+          });
+        }
+      }
+    }
+
+    return map;
+  }, [timelineNodes, snapshotsByTick]);
+
+  const selectedTickData = tickMap.get(selectedTick);
+  const selectedNode = selectedTickData?.node;
+  const snapshot = selectedTickData?.snapshot;
 
   const onNodeClick = (_: React.MouseEvent, node: Node) => {
     const tick = (node.data as unknown as TimelineNode)?.lamport_tick;
