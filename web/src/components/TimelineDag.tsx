@@ -13,6 +13,7 @@ import "@xyflow/react/dist/style.css";
 import { TimelineResponse, TimelineNode, TimelineSnapshot } from "@/types/timeline";
 import { loadTimeline, saveTimeline } from "@/lib/timelineCache";
 import mockTimeline from "@/mocks/timeline.json";
+import ForkPanel from "@/components/ForkPanel";
 
 export interface TimelineDagProps {
   timeline?: TimelineResponse;
@@ -379,6 +380,13 @@ export default function TimelineDag(props: TimelineDagProps) {
             </div>
           </div>
         </div>
+
+        <ForkPanel
+          node={selectedNode}
+          snapshot={snapshot}
+          snapshots_by_tick={snapshotsByTick}
+          selectedTick={selectedTick}
+        />
       </aside>
     </div>
   );
