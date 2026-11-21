@@ -14,6 +14,7 @@ import { TimelineResponse, TimelineNode, TimelineSnapshot } from "@/types/timeli
 import { loadTimeline, saveTimeline } from "@/lib/timelineCache";
 import mockTimeline from "@/mocks/timeline.json";
 import ForkPanel from "@/components/ForkPanel";
+import DiffInspector from "@/components/DiffInspector";
 
 export interface TimelineDagProps {
   timeline?: TimelineResponse;
@@ -384,6 +385,13 @@ export default function TimelineDag(props: TimelineDagProps) {
         <ForkPanel
           node={selectedNode}
           snapshot={snapshot}
+          snapshots_by_tick={snapshotsByTick}
+          selectedTick={selectedTick}
+        />
+
+        <DiffInspector
+          timeline={timeline}
+          nodes={timelineNodes}
           snapshots_by_tick={snapshotsByTick}
           selectedTick={selectedTick}
         />
