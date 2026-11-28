@@ -13,6 +13,8 @@ export interface DiffInspectorProps {
   selectedTick?: number;
   initialLeftTick?: number;
   initialRightTick?: number;
+  leftStateHash?: string;
+  rightStateHash?: string;
 }
 
 function formatOutput(output: unknown): string {
@@ -75,6 +77,39 @@ function getLlmOutput(
   return "";
 }
 
+function getLlmOutputByHash(
+  stateHash: string,
+  snapshotsByTick?: Record<string | number, TimelineSnapshot>,
+  nodes?: TimelineNode[]
+): string {
+  const findInSnapshots = (
+    snaps?: Record<string | number, TimelineSnapshot>
+  ): string | undefined => {
+    if (!snaps) return undefined;
+    for (const snap of Object.values(snaps)) {
+      if (snap?.state_hash === stateHash && snap.llm_output !== undefined) {
+        return formatOutput(snap.llm_output);
+      }
+    }
+    return undefined;
+  };
+
+  const fromProvided = findInSnapshots(snapshotsByTick);
+  if (fromProvided !== undefined) return fromProvided;
+
+  const fromMock = findInSnapshots(
+    mockTimeline.snapshots_by_tick as Record<string, TimelineSnapshot>
+  );
+  if (fromMock !== undefined) return fromMock;
+
+  const matchingNode = nodes?.find((n) => n.state_hash === stateHash);
+  if (matchingNode) {
+    return getLlmOutput(matchingNode.lamport_tick, snapshotsByTick);
+  }
+
+  return "";
+}
+
 export default function DiffInspector({
   timeline,
   nodes,
@@ -82,6 +117,8 @@ export default function DiffInspector({
   selectedTick,
   initialLeftTick,
   initialRightTick,
+  leftStateHash,
+  rightStateHash,
 }: DiffInspectorProps) {
   const allNodes = useMemo(
     () => nodes ?? timeline?.nodes ?? (mockTimeline.nodes as TimelineNode[]),
@@ -104,25 +141,35 @@ export default function DiffInspector({
 
   const [leftTick, setLeftTick] = useState<number>(defaultLeft);
   const [rightTick, setRightTick] = useState<number>(defaultRight);
+  const [overrideLeftHash, setOverrideLeftHash] = useState<string | undefined>(
+    leftStateHash
+  );
+  const [overrideRightHash, setOverrideRightHash] = useState<
+    string | undefined
+  >(rightStateHash);
 
   const [comparedLeftOutput, setComparedLeftOutput] = useState<string>(() =>
-    getLlmOutput(defaultLeft, snapshots)
+    leftStateHash !== undefined
+      ? getLlmOutputByHash(leftStateHash, snapshots, allNodes)
+      : getLlmOutput(defaultLeft, snapshots)
   );
   const [comparedRightOutput, setComparedRightOutput] = useState<string>(() =>
-    getLlmOutput(defaultRight, snapshots)
+    rightStateHash !== undefined
+      ? getLlmOutputByHash(rightStateHash, snapshots, allNodes)
+      : getLlmOutput(defaultRight, snapshots)
   );
   const [distance, setDistance] = useState<number>(0.0);
   const [patches, setPatches] = useState<Rfc6902Patch[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(false);
 
-  const doCompare = async (lTick: number, rTick: number) => {
+  const doCompareHashes = async (
+    lHash: string,
+    rHash: string,
+    lOutput: string,
+    rOutput: string
+  ) => {
     setIsLoading(true);
     try {
-      const lHash = getStateHash(lTick, snapshots, allNodes);
-      const rHash = getStateHash(rTick, snapshots, allNodes);
-      const lOutput = getLlmOutput(lTick, snapshots);
-      const rOutput = getLlmOutput(rTick, snapshots);
-
       setComparedLeftOutput(lOutput);
       setComparedRightOutput(rOutput);
 
@@ -137,11 +184,54 @@ export default function DiffInspector({
   };
 
   useEffect(() => {
-    doCompare(defaultLeft, defaultRight);
-  }, []);
+    setOverrideLeftHash(leftStateHash);
+    setOverrideRightHash(rightStateHash);
+
+    if (leftStateHash !== undefined) {
+      const lNode = allNodes.find(
+        (n) => n.branch_id === "main" && n.state_hash === leftStateHash
+      );
+      if (lNode && mainTicks.includes(lNode.lamport_tick)) {
+        setLeftTick(lNode.lamport_tick);
+      }
+    }
+    if (rightStateHash !== undefined) {
+      const rNode = allNodes.find(
+        (n) => n.branch_id === "main" && n.state_hash === rightStateHash
+      );
+      if (rNode && mainTicks.includes(rNode.lamport_tick)) {
+        setRightTick(rNode.lamport_tick);
+      }
+    }
+
+    const lHash = leftStateHash ?? getStateHash(leftTick, snapshots, allNodes);
+    const rHash = rightStateHash ?? getStateHash(rightTick, snapshots, allNodes);
+    const lOutput =
+      leftStateHash !== undefined
+        ? getLlmOutputByHash(leftStateHash, snapshots, allNodes)
+        : getLlmOutput(leftTick, snapshots);
+    const rOutput =
+      rightStateHash !== undefined
+        ? getLlmOutputByHash(rightStateHash, snapshots, allNodes)
+        : getLlmOutput(rightTick, snapshots);
+
+    doCompareHashes(lHash, rHash, lOutput, rOutput);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [leftStateHash, rightStateHash]);
 
   const handleCompare = () => {
-    doCompare(leftTick, rightTick);
+    const lHash = overrideLeftHash ?? getStateHash(leftTick, snapshots, allNodes);
+    const rHash =
+      overrideRightHash ?? getStateHash(rightTick, snapshots, allNodes);
+    const lOutput =
+      overrideLeftHash !== undefined
+        ? getLlmOutputByHash(overrideLeftHash, snapshots, allNodes)
+        : getLlmOutput(leftTick, snapshots);
+    const rOutput =
+      overrideRightHash !== undefined
+        ? getLlmOutputByHash(overrideRightHash, snapshots, allNodes)
+        : getLlmOutput(rightTick, snapshots);
+    doCompareHashes(lHash, rHash, lOutput, rOutput);
   };
 
   return (
@@ -181,7 +271,10 @@ export default function DiffInspector({
               aria-label="Left tick"
               data-testid="diff-left-tick"
               value={leftTick}
-              onChange={(e) => setLeftTick(Number(e.target.value))}
+              onChange={(e) => {
+                setOverrideLeftHash(undefined);
+                setLeftTick(Number(e.target.value));
+              }}
               style={{
                 padding: "6px 8px",
                 borderRadius: "6px",
@@ -213,7 +306,10 @@ export default function DiffInspector({
               aria-label="Right tick"
               data-testid="diff-right-tick"
               value={rightTick}
-              onChange={(e) => setRightTick(Number(e.target.value))}
+              onChange={(e) => {
+                setOverrideRightHash(undefined);
+                setRightTick(Number(e.target.value));
+              }}
               style={{
                 padding: "6px 8px",
                 borderRadius: "6px",
