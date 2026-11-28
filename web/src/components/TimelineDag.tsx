@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect, useRef } from "react";
 import {
   ReactFlow,
   Background,
@@ -12,6 +12,7 @@ import {
 import "@xyflow/react/dist/style.css";
 import { TimelineResponse, TimelineNode, TimelineSnapshot } from "@/types/timeline";
 import { loadTimeline, saveTimeline } from "@/lib/timelineCache";
+import { exportTimeline, importTimelineFile } from "@/lib/fixture";
 import mockTimeline from "@/mocks/timeline.json";
 import ForkPanel from "@/components/ForkPanel";
 import DiffInspector from "@/components/DiffInspector";
@@ -77,6 +78,11 @@ function getNodeStyle(
 
 export default function TimelineDag(props: TimelineDagProps) {
   const [selectedTick, setSelectedTick] = useState<number>(0);
+  const [resumedTicks, setResumedTicks] = useState<Record<number, boolean>>({});
+  const [importError, setImportError] = useState<string | null>(null);
+  const [diffLeftNode, setDiffLeftNode] = useState<TimelineNode | null>(null);
+  const [diffRightNode, setDiffRightNode] = useState<TimelineNode | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const initialTimeline =
     props.initialTimeline ??
@@ -147,15 +153,56 @@ export default function TimelineDag(props: TimelineDagProps) {
     return timelineNodes.map((node) => {
       const isMain = node.branch_id === "main";
       const isSelected = isMain && node.lamport_tick === selectedTick;
+      const isDiffLeft = diffLeftNode?.node_id === node.node_id;
+      const isDiffRight = diffRightNode?.node_id === node.node_id;
       const x = START_X + node.lamport_tick * TICK_SPACING;
       const y = isMain ? MAIN_Y : FORK_Y;
+      const baseLabel = `T${node.lamport_tick}\n${node.agent_id}`;
 
       return {
         id: node.node_id,
         position: { x, y },
         data: {
-          label: `T${node.lamport_tick}\n${node.agent_id}`,
           ...node,
+          label:
+            isDiffLeft || isDiffRight ? (
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "center",
+                  gap: 4,
+                }}
+              >
+                <span>{baseLabel}</span>
+                <span
+                  data-testid={
+                    isDiffLeft && isDiffRight
+                      ? "diff-both-badge"
+                      : isDiffLeft
+                      ? "diff-left-badge"
+                      : "diff-right-badge"
+                  }
+                  style={{
+                    fontSize: "10px",
+                    fontWeight: 700,
+                    padding: "1px 6px",
+                    borderRadius: "4px",
+                    backgroundColor: "#1e293b",
+                    color: "#ffffff",
+                    letterSpacing: "0.04em",
+                  }}
+                >
+                  {isDiffLeft && isDiffRight
+                    ? "LEFT / RIGHT"
+                    : isDiffLeft
+                    ? "LEFT"
+                    : "RIGHT"}
+                </span>
+              </div>
+            ) : (
+              baseLabel
+            ),
         },
         sourcePosition: Position.Right,
         targetPosition: Position.Left,
@@ -163,7 +210,7 @@ export default function TimelineDag(props: TimelineDagProps) {
         className: isSelected ? "selected-node highlighted-node" : undefined,
       };
     });
-  }, [timelineNodes, selectedTick]);
+  }, [timelineNodes, selectedTick, diffLeftNode, diffRightNode]);
 
   const edges: Edge[] = useMemo(() => {
     return timelineEdges.map((edge) => ({
@@ -208,11 +255,58 @@ export default function TimelineDag(props: TimelineDagProps) {
   const selectedTickData = tickMap.get(selectedTick);
   const selectedNode = selectedTickData?.node;
   const snapshot = selectedTickData?.snapshot;
+  const showGuardrailBanner =
+    selectedNode?.gate_passed === false && !resumedTicks[selectedTick];
+  const bannerLlmOutput =
+    (selectedNode as (TimelineNode & { llm_output?: string }) | undefined)
+      ?.llm_output ??
+    snapshot?.llm_output ??
+    "";
 
   const onNodeClick = (_: React.MouseEvent, node: Node) => {
-    const tick = (node.data as unknown as TimelineNode)?.lamport_tick;
+    const clickedNode =
+      timelineNodes.find((n) => n.node_id === node.id) ??
+      (node.data as unknown as TimelineNode);
+    const tick = clickedNode?.lamport_tick;
     if (typeof tick === "number") {
       setSelectedTick(tick);
+    }
+
+    if (clickedNode?.state_hash) {
+      if (!diffLeftNode || diffRightNode) {
+        setDiffLeftNode(clickedNode);
+        setDiffRightNode(null);
+      } else {
+        setDiffRightNode(clickedNode);
+      }
+    }
+  };
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setImportError(null);
+    try {
+      const imported = await importTimelineFile(file);
+      setTimeline(imported);
+      setResumedTicks({});
+      setDiffLeftNode(null);
+      setDiffRightNode(null);
+      const mainNodes = imported.nodes.filter((n) => n.branch_id === "main");
+      const candidateNodes = mainNodes.length > 0 ? mainNodes : imported.nodes;
+      setSelectedTick(
+        candidateNodes.length > 0
+          ? Math.min(...candidateNodes.map((n) => n.lamport_tick))
+          : 0
+      );
+      await saveTimeline("main", imported);
+    } catch (err) {
+      setImportError(
+        err instanceof Error ? err.message : "Invalid timeline fixture file."
+      );
+    } finally {
+      e.target.value = "";
     }
   };
 
@@ -234,6 +328,177 @@ export default function TimelineDag(props: TimelineDagProps) {
           height: "100%",
         }}
       >
+        <div
+          data-testid="timeline-toolbar"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "8px",
+            padding: "8px 16px",
+            backgroundColor: "#f8fafc",
+            borderBottom: "1px solid #e2e8f0",
+          }}
+        >
+          <button
+            type="button"
+            data-testid="export-button"
+            onClick={() => exportTimeline(timeline)}
+            style={{
+              padding: "6px 12px",
+              backgroundColor: "#ffffff",
+              color: "#1f2937",
+              border: "1px solid #cbd5e1",
+              borderRadius: "6px",
+              fontSize: "13px",
+              fontWeight: 600,
+              cursor: "pointer",
+            }}
+          >
+            Export
+          </button>
+          <button
+            type="button"
+            data-testid="import-button"
+            onClick={() => fileInputRef.current?.click()}
+            style={{
+              padding: "6px 12px",
+              backgroundColor: "#ffffff",
+              color: "#1f2937",
+              border: "1px solid #cbd5e1",
+              borderRadius: "6px",
+              fontSize: "13px",
+              fontWeight: 600,
+              cursor: "pointer",
+            }}
+          >
+            Import
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json,.chronosync.json,application/json"
+            data-testid="import-file-input"
+            onChange={handleImportFile}
+            style={{ display: "none" }}
+          />
+          {importError && (
+            <span
+              role="alert"
+              data-testid="import-error"
+              style={{
+                fontSize: "13px",
+                color: "#dc2626",
+                fontWeight: 500,
+              }}
+            >
+              {importError}
+            </span>
+          )}
+          {(diffLeftNode || diffRightNode) && (
+            <div
+              data-testid="diff-selection-labels"
+              style={{
+                marginLeft: "auto",
+                display: "flex",
+                alignItems: "center",
+                gap: "8px",
+                fontSize: "12px",
+                color: "#334155",
+              }}
+            >
+              {diffLeftNode && (
+                <span
+                  data-testid="diff-left-label"
+                  style={{
+                    padding: "2px 8px",
+                    backgroundColor: "#e2e8f0",
+                    borderRadius: "4px",
+                    fontWeight: 600,
+                  }}
+                >
+                  Left: T{diffLeftNode.lamport_tick} ({diffLeftNode.state_hash})
+                </span>
+              )}
+              {diffRightNode && (
+                <span
+                  data-testid="diff-right-label"
+                  style={{
+                    padding: "2px 8px",
+                    backgroundColor: "#e2e8f0",
+                    borderRadius: "4px",
+                    fontWeight: 600,
+                  }}
+                >
+                  Right: T{diffRightNode.lamport_tick} ({diffRightNode.state_hash})
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+        {showGuardrailBanner && (
+          <div
+            role="alert"
+            data-testid="guardrail-banner"
+            style={{
+              backgroundColor: "#dc2626",
+              color: "#ffffff",
+              borderBottom: "2px solid #991b1b",
+              padding: "12px 20px",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "16px",
+              fontSize: "14px",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: "4px",
+                minWidth: 0,
+              }}
+            >
+              <strong style={{ fontWeight: 700 }}>
+                Execution paused at T{selectedTick}: guardrail failed
+              </strong>
+              {bannerLlmOutput && (
+                <span
+                  style={{
+                    fontSize: "13px",
+                    color: "#fee2e2",
+                    wordBreak: "break-word",
+                  }}
+                >
+                  {bannerLlmOutput}
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              data-testid="resume-button"
+              onClick={() =>
+                setResumedTicks((prev) => ({
+                  ...prev,
+                  [selectedTick]: true,
+                }))
+              }
+              style={{
+                padding: "6px 14px",
+                backgroundColor: "#ffffff",
+                color: "#991b1b",
+                border: "1px solid #fca5a5",
+                borderRadius: "6px",
+                fontSize: "13px",
+                fontWeight: 600,
+                cursor: "pointer",
+                flexShrink: 0,
+              }}
+            >
+              Resume
+            </button>
+          </div>
+        )}
         <div
           style={{
             flex: 1,
@@ -394,6 +659,8 @@ export default function TimelineDag(props: TimelineDagProps) {
           nodes={timelineNodes}
           snapshots_by_tick={snapshotsByTick}
           selectedTick={selectedTick}
+          leftStateHash={diffLeftNode?.state_hash}
+          rightStateHash={diffRightNode?.state_hash}
         />
       </aside>
     </div>
