@@ -11,7 +11,12 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { TimelineResponse, TimelineNode, TimelineSnapshot } from "@/types/timeline";
-import { loadTimeline, saveTimeline } from "@/lib/timelineCache";
+import { saveTimeline } from "@/lib/timelineCache";
+import {
+  getTimeline,
+  getTimelineSource,
+  type TimelineSource,
+} from "@/lib/getTimeline";
 import { exportTimeline, importTimelineFile } from "@/lib/fixture";
 import mockTimeline from "@/mocks/timeline.json";
 import ForkPanel from "@/components/ForkPanel";
@@ -82,7 +87,11 @@ export default function TimelineDag(props: TimelineDagProps) {
   const [importError, setImportError] = useState<string | null>(null);
   const [diffLeftNode, setDiffLeftNode] = useState<TimelineNode | null>(null);
   const [diffRightNode, setDiffRightNode] = useState<TimelineNode | null>(null);
+  const [scrubMs, setScrubMs] = useState<number | null>(null);
+  const [isTimelineLoading, setIsTimelineLoading] = useState<boolean>(true);
+  const [timelineError, setTimelineError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const scrubStartRef = useRef<number | null>(null);
 
   const initialTimeline =
     props.initialTimeline ??
@@ -94,29 +103,28 @@ export default function TimelineDag(props: TimelineDagProps) {
       : (mockTimeline as TimelineResponse));
 
   const [timeline, setTimeline] = useState<TimelineResponse>(initialTimeline);
+  const [timelineSource, setTimelineSource] = useState<TimelineSource>("mock");
 
   useEffect(() => {
     let isMounted = true;
 
     async function initTimeline() {
+      setIsTimelineLoading(true);
+      setTimelineError(null);
       try {
-        const cached = await loadTimeline("main");
+        const data = await getTimeline("main");
         if (!isMounted) return;
-
-        if (cached) {
-          setTimeline(cached);
-        } else {
-          const data =
-            props.initialTimeline ??
-            props.initialData ??
-            props.timeline ??
-            props.data ??
-            (mockTimeline as TimelineResponse);
-          setTimeline(data);
-          await saveTimeline("main", data);
-        }
+        setTimeline(data);
+        setTimelineSource(getTimelineSource(data) ?? "mock");
       } catch (err) {
-        console.warn("Failed to load or save timeline in cache:", err);
+        if (!isMounted) return;
+        setTimelineError(
+          err instanceof Error ? err.message : "Failed to load timeline."
+        );
+      } finally {
+        if (isMounted) {
+          setIsTimelineLoading(false);
+        }
       }
     }
 
@@ -126,6 +134,14 @@ export default function TimelineDag(props: TimelineDagProps) {
       isMounted = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (scrubStartRef.current !== null && typeof performance !== "undefined") {
+      const elapsed = performance.now() - scrubStartRef.current;
+      scrubStartRef.current = null;
+      setScrubMs(elapsed);
+    }
+  }, [selectedTick]);
 
   const timelineNodes = useMemo(
     () => timeline?.nodes ?? props.nodes ?? [],
@@ -301,6 +317,7 @@ export default function TimelineDag(props: TimelineDagProps) {
           : 0
       );
       await saveTimeline("main", imported);
+      setTimelineSource("cache");
     } catch (err) {
       setImportError(
         err instanceof Error ? err.message : "Invalid timeline fixture file."
@@ -381,6 +398,80 @@ export default function TimelineDag(props: TimelineDagProps) {
             onChange={handleImportFile}
             style={{ display: "none" }}
           />
+          <span
+            data-testid="timeline-source-badge"
+            style={{
+              padding: "3px 8px",
+              borderRadius: "9999px",
+              fontSize: "12px",
+              fontWeight: 600,
+              backgroundColor:
+                timelineSource === "live"
+                  ? "#dcfce7"
+                  : timelineSource === "cache"
+                  ? "#dbeafe"
+                  : "#f1f5f9",
+              color:
+                timelineSource === "live"
+                  ? "#166534"
+                  : timelineSource === "cache"
+                  ? "#1e40af"
+                  : "#475569",
+              border:
+                timelineSource === "live"
+                  ? "1px solid #86efac"
+                  : timelineSource === "cache"
+                  ? "1px solid #93c5fd"
+                  : "1px solid #cbd5e1",
+            }}
+          >
+            {timelineSource === "live"
+              ? "Live API"
+              : timelineSource === "cache"
+              ? "Cached"
+              : "Mock data"}
+          </span>
+          <span
+            data-testid="scrub-latency"
+            style={{
+              padding: "3px 8px",
+              borderRadius: "4px",
+              fontSize: "12px",
+              fontWeight: 600,
+              fontFamily: "monospace",
+              backgroundColor:
+                scrubMs === null || scrubMs < 16 ? "#dcfce7" : "#fef3c7",
+              color:
+                scrubMs === null || scrubMs < 16 ? "#166534" : "#92400e",
+            }}
+          >
+            Scrub: {(scrubMs ?? 0).toFixed(1)} ms
+          </span>
+          {isTimelineLoading && (
+            <span
+              data-testid="timeline-loading"
+              style={{
+                fontSize: "12px",
+                color: "#475569",
+                fontWeight: 500,
+              }}
+            >
+              Loading timeline...
+            </span>
+          )}
+          {timelineError && (
+            <span
+              role="alert"
+              data-testid="timeline-error"
+              style={{
+                fontSize: "13px",
+                color: "#dc2626",
+                fontWeight: 500,
+              }}
+            >
+              {timelineError}
+            </span>
+          )}
           {importError && (
             <span
               role="alert"
@@ -534,7 +625,11 @@ export default function TimelineDag(props: TimelineDagProps) {
             max={maxTick}
             step={1}
             value={selectedTick}
-            onChange={(e) => setSelectedTick(Number(e.target.value))}
+            onChange={(e) => {
+              scrubStartRef.current =
+                typeof performance !== "undefined" ? performance.now() : null;
+              setSelectedTick(Number(e.target.value));
+            }}
             aria-label="Timeline scrubber"
             style={{ flex: 1, cursor: "pointer" }}
           />
@@ -652,6 +747,7 @@ export default function TimelineDag(props: TimelineDagProps) {
           snapshot={snapshot}
           snapshots_by_tick={snapshotsByTick}
           selectedTick={selectedTick}
+          locked_prng_seed={timeline.branch_info?.locked_prng_seed}
         />
 
         <DiffInspector

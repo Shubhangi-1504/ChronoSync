@@ -161,6 +161,8 @@ export default function DiffInspector({
   const [distance, setDistance] = useState<number>(0.0);
   const [patches, setPatches] = useState<Rfc6902Patch[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [diffMs, setDiffMs] = useState<number | null>(null);
+  const [compareError, setCompareError] = useState<string | null>(null);
 
   const doCompareHashes = async (
     lHash: string,
@@ -168,7 +170,9 @@ export default function DiffInspector({
     lOutput: string,
     rOutput: string
   ) => {
+    const start = typeof performance !== "undefined" ? performance.now() : 0;
     setIsLoading(true);
+    setCompareError(null);
     try {
       setComparedLeftOutput(lOutput);
       setComparedRightOutput(rOutput);
@@ -176,8 +180,13 @@ export default function DiffInspector({
       const result = await compareStates(lHash, rHash);
       setDistance(result.vector_cosine_distance);
       setPatches(result.rfc6902_patches);
+      if (typeof performance !== "undefined") {
+        setDiffMs(performance.now() - start);
+      }
     } catch (err) {
-      console.error("Failed to compare states:", err);
+      setCompareError(
+        err instanceof Error ? err.message : "Failed to compare states."
+      );
     } finally {
       setIsLoading(false);
     }
@@ -245,16 +254,41 @@ export default function DiffInspector({
         paddingTop: 16,
       }}
     >
-      <h3
+      <div
         style={{
-          fontSize: "16px",
-          fontWeight: 700,
-          margin: 0,
-          color: "#0f172a",
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          gap: 8,
         }}
       >
-        Diff Inspector
-      </h3>
+        <h3
+          style={{
+            fontSize: "16px",
+            fontWeight: 700,
+            margin: 0,
+            color: "#0f172a",
+          }}
+        >
+          Diff Inspector
+        </h3>
+        {diffMs !== null && (
+          <span
+            data-testid="diff-latency"
+            style={{
+              fontSize: "12px",
+              fontWeight: 600,
+              fontFamily: "monospace",
+              color: diffMs < 50 ? "#166534" : "#92400e",
+              backgroundColor: diffMs < 50 ? "#dcfce7" : "#fef3c7",
+              padding: "2px 6px",
+              borderRadius: "4px",
+            }}
+          >
+            Diff: {diffMs.toFixed(1)} ms
+          </span>
+        )}
+      </div>
 
       {/* Two selects (left tick, right tick) listing main-branch ticks, plus Compare button */}
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -350,6 +384,31 @@ export default function DiffInspector({
         >
           {isLoading ? "Comparing..." : "Compare"}
         </button>
+        {isLoading && (
+          <div
+            data-testid="diff-loading"
+            style={{
+              fontSize: "12px",
+              color: "#475569",
+              fontWeight: 500,
+            }}
+          >
+            Comparing snapshots...
+          </div>
+        )}
+        {compareError && (
+          <div
+            role="alert"
+            data-testid="diff-error"
+            style={{
+              fontSize: "13px",
+              color: "#dc2626",
+              fontWeight: 500,
+            }}
+          >
+            {compareError}
+          </div>
+        )}
       </div>
 
       {/* Monaco DiffEditor showing two snapshots' llm_output side by side */}

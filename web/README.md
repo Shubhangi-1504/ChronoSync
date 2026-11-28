@@ -20,6 +20,25 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Running the debugger
+
+1. Start the Next.js web app from the `web/` directory:
+
+```bash
+cd web && npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000) in your browser.
+
+2. **API port & proxy:** The ChronoSync backend API runs on port `8000` (`http://localhost:8000`). Requests to `/api/*` from the web app are automatically proxied to `http://localhost:8000/api/*` via `next.config.ts`.
+3. **Timeline source badge:** The toolbar badge shows where the displayed timeline came from:
+   - **Live API**: Loaded from `GET /api/branches/main/timeline` and saved to IndexedDB.
+   - **Cached**: Loaded from the browser's IndexedDB cache (or an imported fixture) when the API is unavailable.
+   - **Mock data**: Fallback bundled fixture (`src/mocks/timeline.json`) when neither the API nor cached data is available.
+4. **Export / Import fixtures:**
+   - Click **Export** in the toolbar to download the active timeline as `<branch_name>.chronosync.json`.
+   - Click **Import** and choose a `.chronosync.json` (or `.json`) fixture file to validate and load it into the DAG immediately; valid imports are also saved to IndexedDB so they persist across reloads.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:
