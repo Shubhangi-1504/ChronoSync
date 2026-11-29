@@ -390,6 +390,7 @@ export default function DiffInspector({
           type="button"
           onClick={handleCompare}
           disabled={isLoading}
+          aria-label="Compare"
           data-testid="diff-compare-button"
           style={{
             padding: "8px 14px",

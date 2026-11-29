@@ -12,6 +12,7 @@ export interface ForkPanelProps {
   snapshots_by_tick?: Record<string | number, TimelineSnapshot>;
   selectedTick?: number;
   locked_prng_seed?: number | string;
+  onForked?: (newBranchId: string) => void;
 }
 
 export default function ForkPanel({
@@ -20,6 +21,7 @@ export default function ForkPanel({
   snapshots_by_tick,
   selectedTick,
   locked_prng_seed,
+  onForked,
 }: ForkPanelProps) {
   const tick = node?.lamport_tick ?? selectedTick ?? 0;
   const agentId = node?.agent_id ?? "";
@@ -90,6 +92,7 @@ export default function ForkPanel({
         throw new Error("Received an unexpected fork response.");
       }
       setForkResponse(res);
+      onForked?.(res.new_branch_id);
     } catch (err) {
       setForkResponse(null);
       setError(err instanceof Error ? err.message : "Failed to fork branch");
@@ -198,6 +201,7 @@ export default function ForkPanel({
         type="button"
         onClick={handleFork}
         disabled={isLoading}
+        aria-label="Fork from this step"
         data-testid="fork-button"
         style={{
           padding: "8px 14px",

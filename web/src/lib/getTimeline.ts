@@ -26,12 +26,56 @@ function isValidTimelineResponse(value: unknown): value is TimelineResponse {
   );
 }
 
+function getMockBranchTimeline(branchId: string): TimelineResponse | null {
+  const mock = timelineData as TimelineResponse;
+
+  if (mock.branch_info?.branch_id === branchId) {
+    return mock;
+  }
+
+  const branchNodes = mock.nodes.filter((n) => n.branch_id === branchId);
+  if (branchNodes.length === 0) {
+    return null;
+  }
+
+  const nodeIds = new Set(branchNodes.map((n) => n.node_id));
+  const branchEdges = mock.edges.filter(
+    (e) => nodeIds.has(e.source) && nodeIds.has(e.target)
+  );
+  const firstTick = Math.min(...branchNodes.map((n) => n.lamport_tick));
+  const snapshots: TimelineResponse["snapshots_by_tick"] = {};
+  for (const node of branchNodes) {
+    const snap =
+      mock.snapshots_by_tick[String(node.lamport_tick)] ??
+      mock.snapshots_by_tick[node.lamport_tick];
+    if (snap) {
+      snapshots[String(node.lamport_tick)] = snap;
+    }
+  }
+
+  return {
+    branch_info: {
+      branch_id: branchId,
+      name: branchId,
+      parent_branch_id: mock.branch_info?.branch_id ?? "main",
+      fork_lamport_tick: Number.isFinite(firstTick) ? firstTick : null,
+      locked_prng_seed: mock.branch_info?.locked_prng_seed ?? 1337,
+    },
+    nodes: branchNodes,
+    edges: branchEdges,
+    snapshots_by_tick: snapshots,
+  };
+}
+
 export async function getTimeline(branchId: string): Promise<TimelineResponse> {
-  const fallback = timelineData as TimelineResponse;
+  const mockMatch = getMockBranchTimeline(branchId);
 
   if (typeof window === "undefined") {
-    sourceByTimeline.set(fallback, "mock");
-    return fallback;
+    if (mockMatch) {
+      sourceByTimeline.set(mockMatch, "mock");
+      return mockMatch;
+    }
+    throw new Error(`Branch "${branchId}" not found.`);
   }
 
   try {
@@ -64,6 +108,12 @@ export async function getTimeline(branchId: string): Promise<TimelineResponse> {
     console.warn("Failed to load timeline from cache:", cacheError);
   }
 
-  sourceByTimeline.set(fallback, "mock");
-  return fallback;
+  if (mockMatch) {
+    sourceByTimeline.set(mockMatch, "mock");
+    return mockMatch;
+  }
+
+  throw new Error(
+    `Branch "${branchId}" could not be loaded from the API, cache, or mock data.`
+  );
 }

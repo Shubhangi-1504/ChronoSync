@@ -1,0 +1,254 @@
+{
+  "branch_info": {
+    "branch_id": "main",
+    "name": "main",
+    "parent_branch_id": null,
+    "fork_lamport_tick": null,
+    "locked_prng_seed": "1337"
+  },
+  "nodes": [
+    {
+      "node_id": "demo-main-0",
+      "branch_id": "main",
+      "lamport_tick": 0,
+      "agent_id": "agent-1",
+      "state_hash": "d0a1f3c900000000000000000000000000000000000000000000000000000000",
+      "token_cost": 120,
+      "is_cached_cow": true,
+      "gate_passed": true
+    },
+    {
+      "node_id": "demo-main-1",
+      "branch_id": "main",
+      "lamport_tick": 1,
+      "agent_id": "agent-1",
+      "state_hash": "d1b2e4d000000000000000000000000000000000000000000000000000000001",
+      "token_cost": 140,
+      "is_cached_cow": true,
+      "gate_passed": true
+    },
+    {
+      "node_id": "demo-main-2",
+      "branch_id": "main",
+      "lamport_tick": 2,
+      "agent_id": "agent-1",
+      "state_hash": "d2c3d5e100000000000000000000000000000000000000000000000000000002",
+      "token_cost": 160,
+      "is_cached_cow": true,
+      "gate_passed": true
+    },
+    {
+      "node_id": "demo-main-3",
+      "branch_id": "main",
+      "lamport_tick": 3,
+      "agent_id": "agent-1",
+      "state_hash": "d3d4c6f200000000000000000000000000000000000000000000000000000003",
+      "token_cost": 180,
+      "is_cached_cow": true,
+      "gate_passed": true
+    },
+    {
+      "node_id": "demo-main-4",
+      "branch_id": "main",
+      "lamport_tick": 4,
+      "agent_id": "agent-1",
+      "state_hash": "d4e5b7a300000000000000000000000000000000000000000000000000000004",
+      "token_cost": 210,
+      "is_cached_cow": true,
+      "gate_passed": true
+    },
+    {
+      "node_id": "demo-main-5",
+      "branch_id": "main",
+      "lamport_tick": 5,
+      "agent_id": "agent-1",
+      "state_hash": "d5f6a8b400000000000000000000000000000000000000000000000000000005",
+      "token_cost": 195,
+      "is_cached_cow": true,
+      "gate_passed": true
+    },
+    {
+      "node_id": "demo-main-6",
+      "branch_id": "main",
+      "lamport_tick": 6,
+      "agent_id": "agent-1",
+      "state_hash": "d60799c500000000000000000000000000000000000000000000000000000006",
+      "token_cost": 230,
+      "is_cached_cow": false,
+      "gate_passed": true
+    },
+    {
+      "node_id": "demo-main-7",
+      "branch_id": "main",
+      "lamport_tick": 7,
+      "agent_id": "agent-1",
+      "state_hash": "d7188ad600000000000000000000000000000000000000000000000000000007",
+      "token_cost": 250,
+      "is_cached_cow": false,
+      "gate_passed": true
+    },
+    {
+      "node_id": "demo-main-8",
+      "branch_id": "main",
+      "lamport_tick": 8,
+      "agent_id": "agent-1",
+      "state_hash": "d8297be700000000000000000000000000000000000000000000000000000008",
+      "token_cost": 310,
+      "is_cached_cow": false,
+      "gate_passed": false
+    },
+    {
+      "node_id": "demo-main-9",
+      "branch_id": "main",
+      "lamport_tick": 9,
+      "agent_id": "agent-1",
+      "state_hash": "d93a6cf800000000000000000000000000000000000000000000000000000009",
+      "token_cost": 275,
+      "is_cached_cow": false,
+      "gate_passed": true
+    },
+    {
+      "node_id": "demo-main-10",
+      "branch_id": "main",
+      "lamport_tick": 10,
+      "agent_id": "agent-1",
+      "state_hash": "da4b5d090000000000000000000000000000000000000000000000000000000a",
+      "token_cost": 290,
+      "is_cached_cow": false,
+      "gate_passed": true
+    },
+    {
+      "node_id": "demo-main-11",
+      "branch_id": "main",
+      "lamport_tick": 11,
+      "agent_id": "agent-1",
+      "state_hash": "db5c4e1a0000000000000000000000000000000000000000000000000000000b",
+      "token_cost": 320,
+      "is_cached_cow": false,
+      "gate_passed": true
+    },
+    {
+      "node_id": "demo-fork-6",
+      "branch_id": "fork-1",
+      "lamport_tick": 6,
+      "agent_id": "agent-2",
+      "state_hash": "f66d3f2b00000000000000000000000000000000000000000000000000000006",
+      "token_cost": 205,
+      "is_cached_cow": false,
+      "gate_passed": true
+    },
+    {
+      "node_id": "demo-fork-7",
+      "branch_id": "fork-1",
+      "lamport_tick": 7,
+      "agent_id": "agent-2",
+      "state_hash": "f77e203c00000000000000000000000000000000000000000000000000000007",
+      "token_cost": 215,
+      "is_cached_cow": false,
+      "gate_passed": true
+    },
+    {
+      "node_id": "demo-fork-8",
+      "branch_id": "fork-1",
+      "lamport_tick": 8,
+      "agent_id": "agent-2",
+      "state_hash": "f88f114d00000000000000000000000000000000000000000000000000000008",
+      "token_cost": 240,
+      "is_cached_cow": false,
+      "gate_passed": true
+    },
+    {
+      "node_id": "demo-fork-9",
+      "branch_id": "fork-1",
+      "lamport_tick": 9,
+      "agent_id": "agent-2",
+      "state_hash": "f990025e00000000000000000000000000000000000000000000000000000009",
+      "token_cost": 260,
+      "is_cached_cow": false,
+      "gate_passed": true
+    }
+  ],
+  "edges": [
+    { "id": "demo-edge-main-0-1", "source": "demo-main-0", "target": "demo-main-1" },
+    { "id": "demo-edge-main-1-2", "source": "demo-main-1", "target": "demo-main-2" },
+    { "id": "demo-edge-main-2-3", "source": "demo-main-2", "target": "demo-main-3" },
+    { "id": "demo-edge-main-3-4", "source": "demo-main-3", "target": "demo-main-4" },
+    { "id": "demo-edge-main-4-5", "source": "demo-main-4", "target": "demo-main-5" },
+    { "id": "demo-edge-main-5-6", "source": "demo-main-5", "target": "demo-main-6" },
+    { "id": "demo-edge-main-6-7", "source": "demo-main-6", "target": "demo-main-7" },
+    { "id": "demo-edge-main-7-8", "source": "demo-main-7", "target": "demo-main-8" },
+    { "id": "demo-edge-main-8-9", "source": "demo-main-8", "target": "demo-main-9" },
+    { "id": "demo-edge-main-9-10", "source": "demo-main-9", "target": "demo-main-10" },
+    { "id": "demo-edge-main-10-11", "source": "demo-main-10", "target": "demo-main-11" },
+    { "id": "demo-edge-fork-5-6", "source": "demo-main-5", "target": "demo-fork-6" },
+    { "id": "demo-edge-fork-6-7", "source": "demo-fork-6", "target": "demo-fork-7" },
+    { "id": "demo-edge-fork-7-8", "source": "demo-fork-7", "target": "demo-fork-8" },
+    { "id": "demo-edge-fork-8-9", "source": "demo-fork-8", "target": "demo-fork-9" }
+  ],
+  "snapshots_by_tick": {
+    "0": {
+      "state_hash": "d0a1f3c900000000000000000000000000000000000000000000000000000000",
+      "llm_output": "{\"step\":0,\"branch\":\"main\",\"action\":\"init_workspace\",\"status\":\"ok\"}"
+    },
+    "1": {
+      "state_hash": "d1b2e4d000000000000000000000000000000000000000000000000000000001",
+      "llm_output": "{\"step\":1,\"branch\":\"main\",\"action\":\"parse_spec\",\"files_indexed\":14}"
+    },
+    "2": {
+      "state_hash": "d2c3d5e100000000000000000000000000000000000000000000000000000002",
+      "llm_output": "{\"step\":2,\"branch\":\"main\",\"action\":\"scan_symbols\",\"symbols\":128}"
+    },
+    "3": {
+      "state_hash": "d3d4c6f200000000000000000000000000000000000000000000000000000003",
+      "llm_output": "{\"step\":3,\"branch\":\"main\",\"action\":\"build_ast_graph\",\"nodes\":42}"
+    },
+    "4": {
+      "state_hash": "d4e5b7a300000000000000000000000000000000000000000000000000000004",
+      "llm_output": "{\"step\":4,\"branch\":\"main\",\"action\":\"prepare_patch\",\"target\":\"router.ts\"}"
+    },
+    "5": {
+      "state_hash": "d5f6a8b400000000000000000000000000000000000000000000000000000005",
+      "llm_output": "{\"step\":5,\"branch\":\"main\",\"action\":\"checkpoint\",\"ready_to_fork\":true}"
+    },
+    "6": {
+      "state_hash": "d60799c500000000000000000000000000000000000000000000000000000006",
+      "llm_output": "{\"step\":6,\"branch\":\"main\",\"strategy\":\"aggressive_rewrite\",\"files_delta\":4}"
+    },
+    "7": {
+      "state_hash": "d7188ad600000000000000000000000000000000000000000000000000000007",
+      "llm_output": "{\"step\":7,\"branch\":\"main\",\"strategy\":\"aggressive_rewrite\",\"loc_delta\":210}"
+    },
+    "8": {
+      "state_hash": "d8297be700000000000000000000000000000000000000000000000000000008",
+      "llm_output": "AST guardrail failed: file delta exceeded safety threshold (6 > 3)"
+    },
+    "9": {
+      "state_hash": "d93a6cf800000000000000000000000000000000000000000000000000000009",
+      "llm_output": "{\"step\":9,\"branch\":\"main\",\"action\":\"rollback_recovery\",\"status\":\"recovered\"}"
+    },
+    "10": {
+      "state_hash": "da4b5d090000000000000000000000000000000000000000000000000000000a",
+      "llm_output": "{\"step\":10,\"branch\":\"main\",\"action\":\"run_tests\",\"passed\":18}"
+    },
+    "11": {
+      "state_hash": "db5c4e1a0000000000000000000000000000000000000000000000000000000b",
+      "llm_output": "{\"step\":11,\"branch\":\"main\",\"action\":\"finalize_build\",\"status\":\"complete\"}"
+    },
+    "fork-1-6": {
+      "state_hash": "f66d3f2b00000000000000000000000000000000000000000000000000000006",
+      "llm_output": "{\"step\":6,\"branch\":\"fork-1\",\"strategy\":\"scoped_patch\",\"files_delta\":1}"
+    },
+    "fork-1-7": {
+      "state_hash": "f77e203c00000000000000000000000000000000000000000000000000000007",
+      "llm_output": "{\"step\":7,\"branch\":\"fork-1\",\"strategy\":\"scoped_patch\",\"loc_delta\":28}"
+    },
+    "fork-1-8": {
+      "state_hash": "f88f114d00000000000000000000000000000000000000000000000000000008",
+      "llm_output": "{\"step\":8,\"branch\":\"fork-1\",\"strategy\":\"scoped_patch\",\"guardrail\":\"passed\"}"
+    },
+    "fork-1-9": {
+      "state_hash": "f990025e00000000000000000000000000000000000000000000000000000009",
+      "llm_output": "{\"step\":9,\"branch\":\"fork-1\",\"action\":\"verify_fork\",\"tests_passed\":22}"
+    }
+  }
+}
