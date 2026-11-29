@@ -5,9 +5,12 @@ export interface Rfc6902Patch {
   new_value?: unknown;
 }
 
+export type CompareSource = "api" | "mock";
+
 export interface CompareStatesResult {
-  vector_cosine_distance: number;
+  vector_cosine_distance: number | null;
   rfc6902_patches: Rfc6902Patch[];
+  source: CompareSource;
 }
 
 function hashString(str: string): number {
@@ -18,50 +21,42 @@ function hashString(str: string): number {
   return Math.abs(hash);
 }
 
-// TODO: Replace with real POST /api/diffs/compare call
-export async function compareStates(
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isValidPatch(value: unknown): value is Rfc6902Patch {
+  if (!isPlainObject(value)) return false;
+  return (
+    (value.op === "add" || value.op === "remove" || value.op === "replace") &&
+    typeof value.path === "string"
+  );
+}
+
+function isValidCompareApiResponse(
+  value: unknown
+): value is { vector_cosine_distance: number | null; rfc6902_patches: Rfc6902Patch[] } {
+  if (!isPlainObject(value)) return false;
+  const distValid =
+    value.vector_cosine_distance === null ||
+    (typeof value.vector_cosine_distance === "number" &&
+      Number.isFinite(value.vector_cosine_distance));
+  return (
+    distValid &&
+    Array.isArray(value.rfc6902_patches) &&
+    value.rfc6902_patches.every(isValidPatch)
+  );
+}
+
+function computeMockCompare(
   leftHash: string,
   rightHash: string
-): Promise<{
-  vector_cosine_distance: number;
-  rfc6902_patches: Array<{
-    op: "add" | "remove" | "replace";
-    path: string;
-    old_value?: unknown;
-    new_value?: unknown;
-  }>;
-}> {
-  // If leftHash === rightHash, return distance 0.0 and an empty patches array immediately (the PRD hash fast path).
-  if (leftHash === rightHash) {
-    return {
-      vector_cosine_distance: 0.0,
-      rfc6902_patches: [],
-    };
-  }
-
-  // TODO: Call real POST /api/diffs/compare API endpoint
-  // const res = await fetch("/api/diffs/compare", {
-  //   method: "POST",
-  //   headers: { "Content-Type": "application/json" },
-  //   body: JSON.stringify({ left_hash: leftHash, right_hash: rightHash }),
-  // });
-  // if (!res.ok) {
-  //   throw new Error(`Failed to compare states: ${res.statusText}`);
-  // }
-  // return res.json();
-
-  // Deterministically derive distance between 0.0 and 1.0 from the two hashes
+): CompareStatesResult {
   const sortedKey = [leftHash, rightHash].sort().join(":");
   const hashVal = hashString(sortedKey);
   const distance = Math.round((((hashVal % 890) + 50) / 1000) * 100) / 100;
 
-  // 2 to 3 sample patches
-  const samplePatches: Array<{
-    op: "add" | "remove" | "replace";
-    path: string;
-    old_value?: unknown;
-    new_value?: unknown;
-  }> = [
+  const samplePatches: Rfc6902Patch[] = [
     {
       op: "replace",
       path: "/model_output/response",
@@ -81,10 +76,50 @@ export async function compareStates(
   ];
 
   const patchCount = hashVal % 2 === 0 ? 2 : 3;
-  const patches = samplePatches.slice(0, patchCount);
-
   return {
     vector_cosine_distance: distance,
-    rfc6902_patches: patches,
+    rfc6902_patches: samplePatches.slice(0, patchCount),
+    source: "mock",
   };
+}
+
+export async function compareStates(
+  leftHash: string,
+  rightHash: string
+): Promise<CompareStatesResult> {
+  // Equal-hash fast path before any network call.
+  if (leftHash === rightHash) {
+    return {
+      vector_cosine_distance: 0.0,
+      rfc6902_patches: [],
+      source: "mock",
+    };
+  }
+
+  if (typeof window !== "undefined") {
+    try {
+      const res = await fetch("/api/diffs/compare", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          left_state_hash: leftHash,
+          right_state_hash: rightHash,
+        }),
+      });
+      if (res.ok) {
+        const json: unknown = await res.json();
+        if (isValidCompareApiResponse(json)) {
+          return {
+            vector_cosine_distance: json.vector_cosine_distance,
+            rfc6902_patches: json.rfc6902_patches,
+            source: "api",
+          };
+        }
+      }
+    } catch {
+      // Fall back to mock comparison on network/parse error.
+    }
+  }
+
+  return computeMockCompare(leftHash, rightHash);
 }

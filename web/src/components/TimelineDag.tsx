@@ -18,6 +18,7 @@ import {
   type TimelineSource,
 } from "@/lib/getTimeline";
 import { exportTimeline, importTimelineFile } from "@/lib/fixture";
+import { subscribeToTimeline } from "@/lib/liveUpdates";
 import mockTimeline from "@/mocks/timeline.json";
 import ForkPanel from "@/components/ForkPanel";
 import DiffInspector from "@/components/DiffInspector";
@@ -90,6 +91,7 @@ export default function TimelineDag(props: TimelineDagProps) {
   const [scrubMs, setScrubMs] = useState<number | null>(null);
   const [isTimelineLoading, setIsTimelineLoading] = useState<boolean>(true);
   const [timelineError, setTimelineError] = useState<string | null>(null);
+  const [isLiveConnected, setIsLiveConnected] = useState<boolean>(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const scrubStartRef = useRef<number | null>(null);
 
@@ -130,8 +132,28 @@ export default function TimelineDag(props: TimelineDagProps) {
 
     initTimeline();
 
+    const unsubscribe = subscribeToTimeline(
+      "main",
+      async () => {
+        try {
+          const updated = await getTimeline("main");
+          if (!isMounted) return;
+          setTimeline(updated);
+          setTimelineSource(getTimelineSource(updated) ?? "mock");
+        } catch {
+          // Keep existing timeline on background refresh failure
+        }
+      },
+      (connected) => {
+        if (isMounted) {
+          setIsLiveConnected(connected);
+        }
+      }
+    );
+
     return () => {
       isMounted = false;
+      unsubscribe();
     };
   }, []);
 
@@ -431,6 +453,30 @@ export default function TimelineDag(props: TimelineDagProps) {
               ? "Cached"
               : "Mock data"}
           </span>
+          {isLiveConnected && (
+            <span
+              data-testid="live-dot"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "5px",
+                fontSize: "12px",
+                fontWeight: 600,
+                color: "#166534",
+              }}
+            >
+              <span
+                style={{
+                  width: "8px",
+                  height: "8px",
+                  borderRadius: "9999px",
+                  backgroundColor: "#22c55e",
+                  display: "inline-block",
+                }}
+              />
+              Live
+            </span>
+          )}
           <span
             data-testid="scrub-latency"
             style={{

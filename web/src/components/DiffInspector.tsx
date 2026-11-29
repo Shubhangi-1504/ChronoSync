@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { DiffEditor } from "@monaco-editor/react";
 import { TimelineNode, TimelineSnapshot, TimelineResponse } from "@/types/timeline";
-import { compareStates, Rfc6902Patch } from "@/lib/compareStates";
+import { compareStates, CompareSource, Rfc6902Patch } from "@/lib/compareStates";
 import mockTimeline from "@/mocks/timeline.json";
 
 export interface DiffInspectorProps {
@@ -158,7 +158,8 @@ export default function DiffInspector({
       ? getLlmOutputByHash(rightStateHash, snapshots, allNodes)
       : getLlmOutput(defaultRight, snapshots)
   );
-  const [distance, setDistance] = useState<number>(0.0);
+  const [distance, setDistance] = useState<number | null>(0.0);
+  const [compareSource, setCompareSource] = useState<CompareSource>("mock");
   const [patches, setPatches] = useState<Rfc6902Patch[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [diffMs, setDiffMs] = useState<number | null>(null);
@@ -180,6 +181,7 @@ export default function DiffInspector({
       const result = await compareStates(lHash, rHash);
       setDistance(result.vector_cosine_distance);
       setPatches(result.rfc6902_patches);
+      setCompareSource(result.source ?? "mock");
       if (typeof performance !== "undefined") {
         setDiffMs(performance.now() - start);
       }
@@ -272,22 +274,42 @@ export default function DiffInspector({
         >
           Diff Inspector
         </h3>
-        {diffMs !== null && (
+        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <span
-            data-testid="diff-latency"
+            data-testid="diff-source-badge"
             style={{
-              fontSize: "12px",
+              fontSize: "11px",
               fontWeight: 600,
-              fontFamily: "monospace",
-              color: diffMs < 50 ? "#166534" : "#92400e",
-              backgroundColor: diffMs < 50 ? "#dcfce7" : "#fef3c7",
               padding: "2px 6px",
-              borderRadius: "4px",
+              borderRadius: "9999px",
+              backgroundColor:
+                compareSource === "api" ? "#dcfce7" : "#f1f5f9",
+              color: compareSource === "api" ? "#166534" : "#475569",
+              border:
+                compareSource === "api"
+                  ? "1px solid #86efac"
+                  : "1px solid #cbd5e1",
             }}
           >
-            Diff: {diffMs.toFixed(1)} ms
+            {compareSource === "api" ? "Live API" : "Mock data"}
           </span>
-        )}
+          {diffMs !== null && (
+            <span
+              data-testid="diff-latency"
+              style={{
+                fontSize: "12px",
+                fontWeight: 600,
+                fontFamily: "monospace",
+                color: diffMs < 50 ? "#166534" : "#92400e",
+                backgroundColor: diffMs < 50 ? "#dcfce7" : "#fef3c7",
+                padding: "2px 6px",
+                borderRadius: "4px",
+              }}
+            >
+              Diff: {diffMs.toFixed(1)} ms
+            </span>
+          )}
+        </div>
       </div>
 
       {/* Two selects (left tick, right tick) listing main-branch ticks, plus Compare button */}
@@ -579,16 +601,16 @@ export default function DiffInspector({
               fontSize: "13px",
               fontWeight: 700,
               fontFamily: "monospace",
-              color: "#0f172a",
+              color: distance === null ? "#64748b" : "#0f172a",
             }}
           >
-            {distance.toFixed(2)}
+            {distance === null ? "Distance unavailable" : distance.toFixed(2)}
           </span>
         </div>
         <div
           role="progressbar"
           aria-label="Semantic drift gauge"
-          aria-valuenow={distance}
+          aria-valuenow={distance ?? 0}
           aria-valuemin={0}
           aria-valuemax={1}
           style={{
@@ -604,9 +626,14 @@ export default function DiffInspector({
             data-testid="semantic-drift-bar"
             style={{
               height: "100%",
-              width: `${Math.min(100, Math.max(0, distance * 100))}%`,
+              width:
+                distance === null
+                  ? "0%"
+                  : `${Math.min(100, Math.max(0, distance * 100))}%`,
               backgroundColor:
-                distance > 0.7
+                distance === null
+                  ? "#94a3b8"
+                  : distance > 0.7
                   ? "#ef4444"
                   : distance > 0.3
                   ? "#f59e0b"

@@ -1,90 +1,42 @@
 import { Router, type Request, type Response } from "express";
+import { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../db.js";
-
-export interface Rfc6902Patch {
-  op: "add" | "remove" | "replace";
-  path: string;
-  old_value?: unknown;
-  new_value?: unknown;
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function escapeJsonPointer(segment: string | number): string {
-  return String(segment).replace(/~/g, "~0").replace(/\//g, "~1");
-}
-
-function computeRfc6902Patches(
-  left: unknown,
-  right: unknown,
-  path: string = ""
-): Rfc6902Patch[] {
-  if (Object.is(left, right)) {
-    return [];
-  }
-
-  if (Array.isArray(left) && Array.isArray(right)) {
-    const patches: Rfc6902Patch[] = [];
-    const minLen = Math.min(left.length, right.length);
-    for (let i = 0; i < minLen; i++) {
-      patches.push(...computeRfc6902Patches(left[i], right[i], `${path}/${i}`));
-    }
-    for (let i = minLen; i < right.length; i++) {
-      patches.push({
-        op: "add",
-        path: `${path}/${i}`,
-        new_value: right[i],
-      });
-    }
-    for (let i = left.length - 1; i >= minLen; i--) {
-      patches.push({
-        op: "remove",
-        path: `${path}/${i}`,
-        old_value: left[i],
-      });
-    }
-    return patches;
-  }
-
-  if (isPlainObject(left) && isPlainObject(right)) {
-    const patches: Rfc6902Patch[] = [];
-    for (const key of Object.keys(left)) {
-      const nextPath = `${path}/${escapeJsonPointer(key)}`;
-      if (!(key in right)) {
-        patches.push({
-          op: "remove",
-          path: nextPath,
-          old_value: left[key],
-        });
-      } else {
-        patches.push(...computeRfc6902Patches(left[key], right[key], nextPath));
-      }
-    }
-    for (const key of Object.keys(right)) {
-      if (!(key in left)) {
-        patches.push({
-          op: "add",
-          path: `${path}/${escapeJsonPointer(key)}`,
-          new_value: right[key],
-        });
-      }
-    }
-    return patches;
-  }
-
-  return [
-    {
-      op: "replace",
-      path: path || "/",
-      old_value: left,
-      new_value: right,
-    },
-  ];
-}
+import { computePatches, type Rfc6902Patch } from "./jsonPatch.js";
 
 export const diffsRouter = Router();
+
+function toInputJson(
+  value: unknown
+): Prisma.InputJsonValue | Prisma.NullableJsonNullValueInput {
+  if (value === undefined) return Prisma.DbNull;
+  if (value === null) return Prisma.JsonNull;
+  return value as Prisma.InputJsonValue;
+}
+
+function formatStoredPatch(p: {
+  op: string;
+  path: string;
+  oldValue: Prisma.JsonValue | null;
+  newValue: Prisma.JsonValue | null;
+}): Rfc6902Patch {
+  const op =
+    p.op === "add" || p.op === "remove" || p.op === "replace"
+      ? p.op
+      : "replace";
+
+  if (op === "add") {
+    return { op, path: p.path, new_value: p.newValue };
+  }
+  if (op === "remove") {
+    return { op, path: p.path, old_value: p.oldValue };
+  }
+  return {
+    op,
+    path: p.path,
+    old_value: p.oldValue,
+    new_value: p.newValue,
+  };
+}
 
 diffsRouter.post("/diffs/compare", async (req: Request, res: Response) => {
   const body = req.body as Record<string, unknown> | undefined;
@@ -101,12 +53,39 @@ diffsRouter.post("/diffs/compare", async (req: Request, res: Response) => {
     return;
   }
 
+  // Equal-hash fast path: return immediately without querying blobs or diffs.
   if (leftStateHash === rightStateHash) {
     res.status(200).json({
       vector_cosine_distance: 0.0,
       rfc6902_patches: [],
     });
     return;
+  }
+
+  // Return cached StateDiff if one already exists for this pair.
+  try {
+    const existing = await prisma.stateDiff.findUnique({
+      where: {
+        leftStateHash_rightStateHash: {
+          leftStateHash,
+          rightStateHash,
+        },
+      },
+      include: {
+        patches: {
+          orderBy: { patchIdx: "asc" },
+        },
+      },
+    });
+    if (existing) {
+      res.status(200).json({
+        vector_cosine_distance: existing.vectorCosineDistance,
+        rfc6902_patches: existing.patches.map(formatStoredPatch),
+      });
+      return;
+    }
+  } catch {
+    // Ignore cache lookup failure and continue computing diff.
   }
 
   const [leftSnap, rightSnap] = await Promise.all([
@@ -125,29 +104,70 @@ diffsRouter.post("/diffs/compare", async (req: Request, res: Response) => {
     return;
   }
 
-  const rfc6902_patches = computeRfc6902Patches(
+  const rfc6902_patches = computePatches(
     leftSnap.memoryBlobJson,
     rightSnap.memoryBlobJson
   );
 
-  // StateSnapshot.embeddingVector is Unsupported("vector(1536)")? in Prisma,
-  // so attempt pgvector cosine distance via $queryRaw and fall back to null if unavailable.
   let vector_cosine_distance: number | null = null;
   try {
     const rows = await prisma.$queryRaw<Array<{ distance: number | null }>>`
-      SELECT (l."embedding_vector" <=> r."embedding_vector")::float8 AS distance
-      FROM "state_snapshots" l, "state_snapshots" r
-      WHERE l."state_hash" = ${leftStateHash}
-        AND r."state_hash" = ${rightStateHash}
-        AND l."embedding_vector" IS NOT NULL
-        AND r."embedding_vector" IS NOT NULL
+      SELECT (a."embedding_vector" <=> b."embedding_vector")::float8 AS distance
+      FROM "state_snapshots" a, "state_snapshots" b
+      WHERE a."state_hash" = ${leftStateHash}
+        AND b."state_hash" = ${rightStateHash}
+        AND a."embedding_vector" IS NOT NULL
+        AND b."embedding_vector" IS NOT NULL
     `;
-    const dist = rows[0]?.distance;
-    if (typeof dist === "number" && Number.isFinite(dist)) {
-      vector_cosine_distance = dist;
+    const rawDistance = rows[0]?.distance;
+    if (typeof rawDistance === "number" && Number.isFinite(rawDistance)) {
+      vector_cosine_distance = Math.min(1.0, Math.max(0.0, rawDistance));
     }
   } catch {
     vector_cosine_distance = null;
+  }
+
+  // Persist into StateDiff + DiffPatch only when cosine distance is available
+  // (StateDiff.vectorCosineDistance is a non-null Float); ignore persistence errors.
+  if (vector_cosine_distance !== null) {
+    const distanceToPersist = vector_cosine_distance;
+    try {
+      await prisma.$transaction(async (tx) => {
+        const already = await tx.stateDiff.findUnique({
+          where: {
+            leftStateHash_rightStateHash: {
+              leftStateHash,
+              rightStateHash,
+            },
+          },
+          select: { diffId: true },
+        });
+        if (already) return;
+
+        const created = await tx.stateDiff.create({
+          data: {
+            leftStateHash,
+            rightStateHash,
+            vectorCosineDistance: distanceToPersist,
+          },
+        });
+
+        if (rfc6902_patches.length > 0) {
+          await tx.diffPatch.createMany({
+            data: rfc6902_patches.map((patch, idx) => ({
+              diffId: created.diffId,
+              patchIdx: idx,
+              op: patch.op,
+              path: patch.path,
+              oldValue: toInputJson(patch.old_value),
+              newValue: toInputJson(patch.new_value),
+            })),
+          });
+        }
+      });
+    } catch {
+      // Persistence failure must not fail the diff response.
+    }
   }
 
   res.status(200).json({
