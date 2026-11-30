@@ -19,3 +19,18 @@
 - Commit and fork run in one transaction; failures leave no rows.
 
 ## Endpoints
+
+| Method | Path                                | Success                                                          | Errors                                                                                     |
+| ------ | ----------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| POST   | /api/steps/commit                   | 201 `{node_id, state_hash, gate_passed, cumulative_cost}`        | 400 invalid_body, 404 unknown_branch_or_agent, 409 tick_already_committed_on_branch        |
+| POST   | /api/branches/fork                  | 201 `{new_branch_id, cached_steps_copied, replay_token_cost: 0}` | 400 invalid_body / fork_tick_beyond_parent, 404 unknown_parent_branch, 422 nothing_to_fork |
+| GET    | /api/branches/:branchId/state/:tick | 200 state blob                                                   | 400 invalid_tick, 404 no_step_at_tick                                                      |
+| POST   | /api/agents                         | 201 `{agent_id}`                                                 | 400 model_name_required                                                                    |
+| POST   | /api/branches                       | 201 `{branch_id}`                                                | 400 invalid_locked_prng_seed                                                               |
+| GET    | /api/branches                       | 200 branch list                                                  | 500 failed_to_list_branches                                                                |
+| GET    | /api/branches/:id/timeline          | 200 `{branch_info, nodes, edges, snapshots_by_tick}`             | 404 branch_not_found                                                                       |
+| GET    | /api/branches/:id/events            | SSE `timeline-updated`                                           | 404 branch_not_found                                                                       |
+| POST   | /api/diffs/compare                  | 200 `{vector_cosine_distance, rfc6902_patches}`                  | 400 invalid_body, 404 snapshot_not_found                                                   |
+
+Notes: `fork_lamport_tick` must be ≥ 1 and ≤ the parent's last tick. Ticks below K are
+pointer-copied with `is_cached_cow = true`; the edit is stored on the new branch row.
