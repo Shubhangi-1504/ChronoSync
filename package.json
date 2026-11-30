@@ -1,8 +1,6 @@
 {
   "name": "chronosync",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
   "scripts": {
     "test": "tsx --test \"src/**/*.test.ts\"",
     "dev": "tsx watch src/server.ts",
@@ -10,10 +8,13 @@
     "generate": "prisma generate",
     "typecheck": "tsc --noEmit",
     "seed": "tsx prisma/seed.ts",
-    "check": "tsx scripts/check-kpis.ts"
+    "check": "tsx scripts/check-kpis.ts",
+    "postinstall": "prisma generate",
+    "migrate": "prisma migrate deploy",
+    "db:reset": "prisma migrate reset --force",
+    "db:fresh": "npm run db:reset && npm run seed"
   },
   "keywords": [],
-  "author": "",
   "license": "ISC",
   "type": "module",
   "dependencies": {

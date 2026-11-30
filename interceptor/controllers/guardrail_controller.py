@@ -19,6 +19,7 @@ class GuardrailController:
             net_loc_delta=code_metrics.net_loc_delta,
             dead_ast_nodes=code_metrics.dead_ast_nodes,
             files_created_delta=self._jail.files_created_delta(),
+            max_allowed_files=self._contract.max_allowed_files,   # new
         )
         result = self._contract.evaluate(measured)
         return measured.model_copy(update={"gate_passed": result.passed}), result

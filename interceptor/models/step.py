@@ -21,6 +21,7 @@ class ASTMetrics(_Frozen):
     net_loc_delta: int = 0
     dead_ast_nodes: int = Field(default=0, ge=0)
     files_created_delta: int = Field(default=0, ge=0)
+    max_allowed_files: int = Field(default=0, ge=0)   # new
     gate_passed: bool = True
 
 

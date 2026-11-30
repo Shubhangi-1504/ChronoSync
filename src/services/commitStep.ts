@@ -67,7 +67,9 @@ export async function commitStep(b: CommitInput) {
     // 6. cumulative_cost = sum(token_cost) over this branch's steps
     const agg = await tx.executionNode.aggregate({
       _sum: { tokenCost: true },
-      where: { branchSteps: { some: { branchId: b.branch_id } } },
+      where: {
+        branchSteps: { some: { branchId: b.branch_id, isCachedCow: false } },
+      },
     });
 
     return {

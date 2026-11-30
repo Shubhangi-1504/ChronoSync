@@ -17,3 +17,6 @@ def test_hash_is_64_hex_chars():
 def test_sequence_is_ordered_by_tick():
     steps = [_step(2, {"n": 2}), _step(1, {"n": 1})]
     assert state_hash_sequence(steps) == [state_hash({"n": 1}), state_hash({"n": 2})]
+
+def test_whole_floats_hash_like_ints():
+    assert state_hash({"x": 1.0}) == state_hash({"x": 1})

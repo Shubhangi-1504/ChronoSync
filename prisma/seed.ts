@@ -2,8 +2,14 @@ import { prisma } from "../src/db.js";
 import { commitStep } from "../src/services/commitStep.js";
 import { forkBranch } from "../src/services/forkBranch.js";
 
+await prisma.$executeRawUnsafe(
+  `TRUNCATE "diff_patches","state_diffs","intercepted_io","ast_vfs_guardrails",
+            "branch_step_map","execution_nodes","state_snapshots","branches","agents" CASCADE`
+);
 const agent = await prisma.agent.create({ data: { modelName: "gpt-4o-mini" } });
-const main = await prisma.branch.create({ data: { name: "main", lockedPrngSeed: 42n } });
+const main = await prisma.branch.create({
+  data: { branchId: "main", name: "main", lockedPrngSeed: 42n },
+});
 const emb = (tick: number, salt = 0) =>
   Array.from({ length: 1536 }, (_, j) => Math.sin(tick * 31 + j + salt));
 
