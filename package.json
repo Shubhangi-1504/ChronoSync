@@ -2,7 +2,7 @@
   "name": "chronosync",
   "version": "1.0.0",
   "scripts": {
-    "test": "tsx --test \"src/**/*.test.ts\"",
+    "test": "tsx --test --test-concurrency=1 \"src/**/*.test.ts\"",
     "dev": "tsx watch src/server.ts",
     "start": "tsx src/server.ts",
     "generate": "prisma generate",
