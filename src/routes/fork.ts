@@ -53,8 +53,13 @@ forkRouter.post("/agents", async (req, res) => {
 
 forkRouter.post("/branches", async (req, res) => {
   const { name, locked_prng_seed = 0 } = req.body ?? {};
+  const seed = Number(locked_prng_seed);
+  if (!Number.isSafeInteger(seed) || seed < 0) {
+    res.status(400).json({ error: "invalid_locked_prng_seed" });
+    return;
+  }
   const b = await prisma.branch.create({
-    data: { name: name ?? "main", lockedPrngSeed: BigInt(locked_prng_seed) },
+    data: { name: name ?? "main", lockedPrngSeed: BigInt(seed) },
   });
   res.status(201).json({ branch_id: b.branchId });
 });
