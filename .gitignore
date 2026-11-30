@@ -52,3 +52,8 @@ temp/
 .claude/
 .cursor/
 .devin/
+
+#Documents
+docs/Blueprint.pdf
+docs/PRD.pdf
+docs/Detailed Work Distribution.docx
