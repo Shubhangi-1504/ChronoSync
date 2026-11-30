@@ -115,4 +115,31 @@ test("fork stores new_branch_name", async () => {
   assert.equal(b?.name, "try-b");
 });
 
+test("mid-transaction failure rolls back node, map row and snapshot", async () => {
+  const br = await prisma.branch.create({ data: { name: "t-mid", lockedPrngSeed: 1n } });
+  const state = { midfail: run };
+  const nodesBefore = await prisma.executionNode.count();
+
+  await assert.rejects(
+    commitStep({
+      ...step(br.branchId, agent.agentId, 0, state),
+      io_logs: [ // duplicate (node_id, io_seq_no) -> fails AFTER node + map rows were inserted
+        { io_seq_no: 0, kind: "http", req_payload: {}, res_payload: {} },
+        { io_seq_no: 0, kind: "http", req_payload: {}, res_payload: {} },
+      ],
+    }),
+  );
+
+  assert.equal(await prisma.executionNode.count(), nodesBefore);
+  assert.equal(await prisma.branchStepMap.count({ where: { branchId: br.branchId } }), 0);
+  assert.equal(await prisma.stateSnapshot.count({ where: { stateHash: sha256Hex(state) } }), 0);
+});
+
+test("1MB state blob round-trips byte-exact", async () => {
+  const br = await prisma.branch.create({ data: { name: "t-big", lockedPrngSeed: 1n } });
+  const big = { run, items: Array.from({ length: 12_000 }, (_, i) => ({ i, s: `${i}-${"abcdefghij".repeat(7)}` })) };
+  const r = await commitStep(step(br.branchId, agent.agentId, 0, big));
+  const row = await prisma.stateSnapshot.findUnique({ where: { stateHash: r.state_hash } });
+  assert.equal(sha256Hex(row!.memoryBlobJson), r.state_hash);
+});
 
