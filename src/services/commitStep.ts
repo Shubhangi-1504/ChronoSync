@@ -55,6 +55,7 @@ export async function commitStep(b: CommitInput) {
     // 5. Guardrail row
     await tx.astVfsGuardrail.create({
       data: {
+        maxAllowedFiles: b.ast_metrics.max_allowed_files ?? 0,
         nodeId: node.nodeId,
         filesCreatedDelta: b.ast_metrics.files_created_delta,
         netLocDelta: b.ast_metrics.net_loc_delta,
@@ -75,5 +76,5 @@ export async function commitStep(b: CommitInput) {
       gate_passed: b.ast_metrics.gate_passed,
       cumulative_cost: agg._sum.tokenCost?.toNumber() ?? 0,
     };
-  });
+  }, { maxWait: 5000, timeout: 20000 });
 }
