@@ -1,11 +1,15 @@
 import express, { type NextFunction, type Request, type Response } from "express";
 import { commitRouter } from "./routes/commit.js";
+import { forkRouter } from "./routes/fork.js";
 import { timelineRouter } from "./routes/timeline.js";
+import { diffsRouter } from "./routes/diffs.js";
 
 const app = express();
 app.use(express.json({ limit: "10mb" })); // embeddings + I/O bodies exceed the 100kb default
 app.use("/api", commitRouter);
+app.use("/api", forkRouter);
 app.use("/api", timelineRouter);
+app.use("/api", diffsRouter);
 
 app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
   console.error(err);

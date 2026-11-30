@@ -11,6 +11,8 @@ export interface ForkPanelProps {
   snapshot?: TimelineSnapshot | null;
   snapshots_by_tick?: Record<string | number, TimelineSnapshot>;
   selectedTick?: number;
+  locked_prng_seed?: number | string;
+  onForked?: (newBranchId: string) => void;
 }
 
 export default function ForkPanel({
@@ -18,6 +20,8 @@ export default function ForkPanel({
   snapshot,
   snapshots_by_tick,
   selectedTick,
+  locked_prng_seed,
+  onForked,
 }: ForkPanelProps) {
   const tick = node?.lamport_tick ?? selectedTick ?? 0;
   const agentId = node?.agent_id ?? "";
@@ -79,12 +83,18 @@ export default function ForkPanel({
       new_branch_name: branchName,
       fork_lamport_tick: tick,
       edited_prompt: editedPrompt,
+      locked_prng_seed: locked_prng_seed ?? 1337,
     };
 
     try {
       const res = await forkBranch(body);
+      if (!res || typeof res.new_branch_id !== "string") {
+        throw new Error("Received an unexpected fork response.");
+      }
       setForkResponse(res);
+      onForked?.(res.new_branch_id);
     } catch (err) {
+      setForkResponse(null);
       setError(err instanceof Error ? err.message : "Failed to fork branch");
     } finally {
       setIsLoading(false);
@@ -191,6 +201,7 @@ export default function ForkPanel({
         type="button"
         onClick={handleFork}
         disabled={isLoading}
+        aria-label="Fork from this step"
         data-testid="fork-button"
         style={{
           padding: "8px 14px",
@@ -214,9 +225,28 @@ export default function ForkPanel({
             fontSize: "13px",
             color: "#059669",
             fontWeight: 500,
+            display: "flex",
+            flexDirection: "column",
+            gap: 4,
           }}
         >
-          Forked: {forkResponse.cached_steps_copied} steps cached, cost ${forkResponse.replay_token_cost.toFixed(2)}
+          <div>
+            Forked: {forkResponse.cached_steps_copied ?? 0} steps cached, cost $
+            {Number(forkResponse.replay_token_cost ?? 0).toFixed(2)}
+          </div>
+          <div
+            data-testid="fork-source-badge"
+            style={{
+              fontSize: "12px",
+              color: forkResponse.source === "api" ? "#166534" : "#92400e",
+              fontWeight: 600,
+            }}
+          >
+            Source: {forkResponse.source === "api" ? "Live API" : "Mock fallback"}
+            {forkResponse.source === "mock" && forkResponse.fallback_reason
+              ? ` (${forkResponse.fallback_reason})`
+              : ""}
+          </div>
         </div>
       )}
 

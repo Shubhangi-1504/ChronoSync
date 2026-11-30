@@ -47,3 +47,53 @@ a {
     color-scheme: dark;
   }
 }
+
+.timeline-layout {
+  display: flex;
+  flex-direction: row;
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+}
+
+.timeline-main-pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+}
+
+.timeline-side-panel {
+  width: 340px;
+  height: 100%;
+  background-color: #f8fafc;
+  border-left: 1px solid #e2e8f0;
+  padding: 20px;
+  box-sizing: border-box;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+@media (max-width: 999px) {
+  .timeline-layout {
+    flex-direction: column;
+    height: auto;
+    min-height: 100vh;
+    overflow: visible;
+  }
+
+  .timeline-main-pane {
+    height: 60vh;
+    min-height: 360px;
+  }
+
+  .timeline-side-panel {
+    width: 100%;
+    height: auto;
+    border-left: none;
+    border-top: 1px solid #e2e8f0;
+  }
+}

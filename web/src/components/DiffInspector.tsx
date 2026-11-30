@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { DiffEditor } from "@monaco-editor/react";
 import { TimelineNode, TimelineSnapshot, TimelineResponse } from "@/types/timeline";
-import { compareStates, Rfc6902Patch } from "@/lib/compareStates";
+import { compareStates, CompareSource, Rfc6902Patch } from "@/lib/compareStates";
 import mockTimeline from "@/mocks/timeline.json";
 
 export interface DiffInspectorProps {
@@ -158,9 +158,12 @@ export default function DiffInspector({
       ? getLlmOutputByHash(rightStateHash, snapshots, allNodes)
       : getLlmOutput(defaultRight, snapshots)
   );
-  const [distance, setDistance] = useState<number>(0.0);
+  const [distance, setDistance] = useState<number | null>(0.0);
+  const [compareSource, setCompareSource] = useState<CompareSource>("mock");
   const [patches, setPatches] = useState<Rfc6902Patch[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [diffMs, setDiffMs] = useState<number | null>(null);
+  const [compareError, setCompareError] = useState<string | null>(null);
 
   const doCompareHashes = async (
     lHash: string,
@@ -168,7 +171,9 @@ export default function DiffInspector({
     lOutput: string,
     rOutput: string
   ) => {
+    const start = typeof performance !== "undefined" ? performance.now() : 0;
     setIsLoading(true);
+    setCompareError(null);
     try {
       setComparedLeftOutput(lOutput);
       setComparedRightOutput(rOutput);
@@ -176,8 +181,14 @@ export default function DiffInspector({
       const result = await compareStates(lHash, rHash);
       setDistance(result.vector_cosine_distance);
       setPatches(result.rfc6902_patches);
+      setCompareSource(result.source ?? "mock");
+      if (typeof performance !== "undefined") {
+        setDiffMs(performance.now() - start);
+      }
     } catch (err) {
-      console.error("Failed to compare states:", err);
+      setCompareError(
+        err instanceof Error ? err.message : "Failed to compare states."
+      );
     } finally {
       setIsLoading(false);
     }
@@ -245,16 +256,61 @@ export default function DiffInspector({
         paddingTop: 16,
       }}
     >
-      <h3
+      <div
         style={{
-          fontSize: "16px",
-          fontWeight: 700,
-          margin: 0,
-          color: "#0f172a",
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          gap: 8,
         }}
       >
-        Diff Inspector
-      </h3>
+        <h3
+          style={{
+            fontSize: "16px",
+            fontWeight: 700,
+            margin: 0,
+            color: "#0f172a",
+          }}
+        >
+          Diff Inspector
+        </h3>
+        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          <span
+            data-testid="diff-source-badge"
+            style={{
+              fontSize: "11px",
+              fontWeight: 600,
+              padding: "2px 6px",
+              borderRadius: "9999px",
+              backgroundColor:
+                compareSource === "api" ? "#dcfce7" : "#f1f5f9",
+              color: compareSource === "api" ? "#166534" : "#475569",
+              border:
+                compareSource === "api"
+                  ? "1px solid #86efac"
+                  : "1px solid #cbd5e1",
+            }}
+          >
+            {compareSource === "api" ? "Live API" : "Mock data"}
+          </span>
+          {diffMs !== null && (
+            <span
+              data-testid="diff-latency"
+              style={{
+                fontSize: "12px",
+                fontWeight: 600,
+                fontFamily: "monospace",
+                color: diffMs < 50 ? "#166534" : "#92400e",
+                backgroundColor: diffMs < 50 ? "#dcfce7" : "#fef3c7",
+                padding: "2px 6px",
+                borderRadius: "4px",
+              }}
+            >
+              Diff: {diffMs.toFixed(1)} ms
+            </span>
+          )}
+        </div>
+      </div>
 
       {/* Two selects (left tick, right tick) listing main-branch ticks, plus Compare button */}
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -334,6 +390,7 @@ export default function DiffInspector({
           type="button"
           onClick={handleCompare}
           disabled={isLoading}
+          aria-label="Compare"
           data-testid="diff-compare-button"
           style={{
             padding: "8px 14px",
@@ -350,6 +407,31 @@ export default function DiffInspector({
         >
           {isLoading ? "Comparing..." : "Compare"}
         </button>
+        {isLoading && (
+          <div
+            data-testid="diff-loading"
+            style={{
+              fontSize: "12px",
+              color: "#475569",
+              fontWeight: 500,
+            }}
+          >
+            Comparing snapshots...
+          </div>
+        )}
+        {compareError && (
+          <div
+            role="alert"
+            data-testid="diff-error"
+            style={{
+              fontSize: "13px",
+              color: "#dc2626",
+              fontWeight: 500,
+            }}
+          >
+            {compareError}
+          </div>
+        )}
       </div>
 
       {/* Monaco DiffEditor showing two snapshots' llm_output side by side */}
@@ -520,16 +602,16 @@ export default function DiffInspector({
               fontSize: "13px",
               fontWeight: 700,
               fontFamily: "monospace",
-              color: "#0f172a",
+              color: distance === null ? "#64748b" : "#0f172a",
             }}
           >
-            {distance.toFixed(2)}
+            {distance === null ? "Distance unavailable" : distance.toFixed(2)}
           </span>
         </div>
         <div
           role="progressbar"
           aria-label="Semantic drift gauge"
-          aria-valuenow={distance}
+          aria-valuenow={distance ?? 0}
           aria-valuemin={0}
           aria-valuemax={1}
           style={{
@@ -545,9 +627,14 @@ export default function DiffInspector({
             data-testid="semantic-drift-bar"
             style={{
               height: "100%",
-              width: `${Math.min(100, Math.max(0, distance * 100))}%`,
+              width:
+                distance === null
+                  ? "0%"
+                  : `${Math.min(100, Math.max(0, distance * 100))}%`,
               backgroundColor:
-                distance > 0.7
+                distance === null
+                  ? "#94a3b8"
+                  : distance > 0.7
                   ? "#ef4444"
                   : distance > 0.3
                   ? "#f59e0b"
