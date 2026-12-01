@@ -4,6 +4,17 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+export function getExportFilename(
+  timeline: TimelineResponse | null | undefined
+): string {
+  const rawName =
+    timeline?.branch_info?.name ||
+    timeline?.branch_info?.branch_id ||
+    "timeline";
+  const safeName = rawName.replace(/[^a-zA-Z0-9._-]/g, "_") || "timeline";
+  return `${safeName}.chronosync.json`;
+}
+
 /**
  * Triggers a browser download of `<branch_name>.chronosync.json` containing the timeline.
  */
@@ -12,10 +23,7 @@ export function exportTimeline(timeline: TimelineResponse): void {
     return;
   }
 
-  const rawName =
-    timeline.branch_info?.name || timeline.branch_info?.branch_id || "timeline";
-  const safeName = rawName.replace(/[^a-zA-Z0-9._-]/g, "_") || "timeline";
-  const filename = `${safeName}.chronosync.json`;
+  const filename = getExportFilename(timeline);
 
   const json = JSON.stringify(timeline, null, 2);
   const blob = new Blob([json], { type: "application/json" });

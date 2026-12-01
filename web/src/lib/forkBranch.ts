@@ -1,3 +1,5 @@
+import { fetchWithTimeout } from "@/lib/fetchWithTimeout";
+
 export interface ForkBranchRequest {
   parent_branch_id: string;
   new_branch_name: string;
@@ -63,7 +65,7 @@ export async function forkBranch(
   }
 
   try {
-    const res = await fetch("/api/branches/fork", {
+    const res = await fetchWithTimeout("/api/branches/fork", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),

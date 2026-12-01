@@ -1,6 +1,7 @@
 import timelineData from "@/mocks/timeline.json";
 import { TimelineResponse } from "@/types/timeline";
 import { loadTimeline, saveTimeline } from "@/lib/timelineCache";
+import { fetchWithTimeout } from "@/lib/fetchWithTimeout";
 
 export type TimelineSource = "live" | "cache" | "mock";
 
@@ -79,7 +80,7 @@ export async function getTimeline(branchId: string): Promise<TimelineResponse> {
   }
 
   try {
-    const res = await fetch(
+    const res = await fetchWithTimeout(
       `/api/branches/${encodeURIComponent(branchId)}/timeline`
     );
     if (res.ok) {

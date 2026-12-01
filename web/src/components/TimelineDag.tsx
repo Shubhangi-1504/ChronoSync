@@ -18,8 +18,14 @@ import {
   type TimelineSource,
 } from "@/lib/getTimeline";
 import { getBranches, deriveFallbackBranches, type BranchListItem } from "@/lib/getBranches";
-import { exportTimeline, importTimelineFile } from "@/lib/fixture";
+import {
+  exportTimeline,
+  getExportFilename,
+  importTimelineFile,
+} from "@/lib/fixture";
+import { fetchWithTimeout } from "@/lib/fetchWithTimeout";
 import { subscribeToTimeline } from "@/lib/liveUpdates";
+import { buildTickMap, getTickDetails } from "@/lib/tickLookup";
 import mockTimeline from "@/mocks/timeline.json";
 import ForkPanel from "@/components/ForkPanel";
 import DiffInspector from "@/components/DiffInspector";
@@ -339,41 +345,18 @@ export default function TimelineDag(props: TimelineDagProps) {
     }));
   }, [timelineEdges]);
 
-  const tickMap = useMemo(() => {
-    const map = new Map<
-      number,
-      { node?: TimelineNode; snapshot?: TimelineSnapshot }
-    >();
+  const tickMap = useMemo(
+    () => buildTickMap(timelineNodes, snapshotsByTick, primaryBranchId),
+    [timelineNodes, snapshotsByTick, primaryBranchId]
+  );
 
-    for (const node of timelineNodes) {
-      const existing = map.get(node.lamport_tick);
-      if (!existing?.node || node.branch_id === primaryBranchId) {
-        map.set(node.lamport_tick, {
-          ...existing,
-          node,
-        });
-      }
-    }
-
-    if (snapshotsByTick) {
-      for (const [key, snap] of Object.entries(snapshotsByTick)) {
-        const tick = Number(key);
-        if (!Number.isNaN(tick)) {
-          const existing = map.get(tick);
-          map.set(tick, {
-            ...existing,
-            snapshot: snap,
-          });
-        }
-      }
-    }
-
-    return map;
-  }, [timelineNodes, snapshotsByTick, primaryBranchId]);
-
-  const selectedTickData = tickMap.get(selectedTick);
-  const selectedNode = selectedTickData?.node;
-  const snapshot = selectedTickData?.snapshot;
+  const selectedTickDetails = getTickDetails(tickMap, selectedTick);
+  const selectedNode = selectedTickDetails.node;
+  const snapshot = selectedTickDetails.snapshot;
+  const isTimelineLoaded = Boolean(timeline && timeline.branch_info);
+  const exportFilename = isTimelineLoaded
+    ? getExportFilename(timeline)
+    : null;
   const showGuardrailBanner =
     selectedNode?.gate_passed === false && !resumedTicks[selectedTick];
   const bannerLlmOutput =
@@ -487,7 +470,7 @@ export default function TimelineDag(props: TimelineDagProps) {
   const handleLoadDemo = async () => {
     setImportError(null);
     try {
-      const res = await fetch("/samples/demo.chronosync.json");
+      const res = await fetchWithTimeout("/samples/demo.chronosync.json");
       if (!res.ok) {
         throw new Error(`Failed to fetch demo fixture (${res.status}).`);
       }
@@ -545,7 +528,17 @@ export default function TimelineDag(props: TimelineDagProps) {
             type="button"
             data-testid="export-button"
             aria-label="Export"
-            onClick={() => exportTimeline(timeline)}
+            disabled={!isTimelineLoaded}
+            title={
+              exportFilename
+                ? `Download ${exportFilename}`
+                : "No timeline loaded"
+            }
+            onClick={() => {
+              if (isTimelineLoaded) {
+                exportTimeline(timeline);
+              }
+            }}
             style={{
               padding: "6px 12px",
               backgroundColor: "#ffffff",
@@ -554,11 +547,24 @@ export default function TimelineDag(props: TimelineDagProps) {
               borderRadius: "6px",
               fontSize: "13px",
               fontWeight: 600,
-              cursor: "pointer",
+              cursor: isTimelineLoaded ? "pointer" : "not-allowed",
+              opacity: isTimelineLoaded ? 1 : 0.5,
             }}
           >
             Export
           </button>
+          {exportFilename && (
+            <span
+              data-testid="export-filename"
+              style={{
+                fontSize: "12px",
+                color: "#475569",
+                fontFamily: "monospace",
+              }}
+            >
+              {exportFilename}
+            </span>
+          )}
           <button
             type="button"
             data-testid="import-button"
@@ -690,17 +696,43 @@ export default function TimelineDag(props: TimelineDagProps) {
             </span>
           )}
           {timelineError && (
-            <span
+            <div
               role="alert"
+              aria-label="Timeline error"
               data-testid="timeline-error"
               style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "8px",
+                padding: "4px 10px",
+                backgroundColor: "#fef2f2",
+                border: "1px solid #fca5a5",
+                borderRadius: "6px",
                 fontSize: "13px",
                 color: "#dc2626",
                 fontWeight: 500,
               }}
             >
-              {timelineError}
-            </span>
+              <span>{timelineError}</span>
+              <button
+                type="button"
+                aria-label="Dismiss error"
+                data-testid="dismiss-timeline-error"
+                onClick={() => setTimelineError(null)}
+                style={{
+                  background: "transparent",
+                  border: "none",
+                  color: "#991b1b",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                  fontSize: "14px",
+                  lineHeight: 1,
+                  padding: "0 2px",
+                }}
+              >
+                ×
+              </button>
+            </div>
           )}
           {importError && (
             <span
@@ -830,15 +862,50 @@ export default function TimelineDag(props: TimelineDagProps) {
             position: "relative",
           }}
         >
-          <ReactFlow
-            nodes={nodes}
-            edges={edges}
-            onNodeClick={onNodeClick}
-            fitView
-          >
-            <Background />
-            <Controls />
-          </ReactFlow>
+          {!isTimelineLoaded ? (
+            <div
+              data-testid="empty-timeline-message"
+              style={{
+                height: "100%",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                padding: "24px",
+                color: "#475569",
+                fontSize: "14px",
+                textAlign: "center",
+              }}
+            >
+              No timeline loaded. Import a fixture or click Load demo to inspect
+              a run.
+            </div>
+          ) : nodes.length === 0 ? (
+            <div
+              data-testid="empty-branch-message"
+              style={{
+                height: "100%",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                padding: "24px",
+                color: "#475569",
+                fontSize: "14px",
+                textAlign: "center",
+              }}
+            >
+              This branch has zero nodes. Commit steps or select another branch.
+            </div>
+          ) : (
+            <ReactFlow
+              nodes={nodes}
+              edges={edges}
+              onNodeClick={onNodeClick}
+              fitView
+            >
+              <Background />
+              <Controls />
+            </ReactFlow>
+          )}
         </div>
 
         <div
@@ -1021,12 +1088,27 @@ export default function TimelineDag(props: TimelineDagProps) {
                     whiteSpace: "pre-wrap",
                     fontSize: "13px",
                     lineHeight: "1.4",
-                    color: "#0f172a",
+                    color: snapshot ? "#0f172a" : "#64748b",
+                    fontStyle: snapshot ? "normal" : "italic",
                   }}
                 >
-                  {snapshot?.llm_output ?? ""}
+                  {snapshot
+                    ? snapshot.llm_output
+                    : `No snapshot available for tick T${selectedTick}.`}
                 </div>
               </div>
+              {!selectedNode && (
+                <div
+                  data-testid="missing-node-message"
+                  style={{
+                    fontSize: "12px",
+                    color: "#64748b",
+                    fontStyle: "italic",
+                  }}
+                >
+                  No node recorded at tick T{selectedTick}.
+                </div>
+              )}
             </div>
           </ErrorBoundary>
         </div>

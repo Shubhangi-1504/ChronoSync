@@ -1,5 +1,6 @@
 import mockTimeline from "@/mocks/timeline.json";
 import { TimelineResponse } from "@/types/timeline";
+import { fetchWithTimeout } from "@/lib/fetchWithTimeout";
 
 export interface BranchListItem {
   branch_id: string;
@@ -91,7 +92,7 @@ export async function getBranches(
   }
 
   try {
-    const res = await fetch("/api/branches");
+    const res = await fetchWithTimeout("/api/branches");
     if (!res.ok) {
       return fallback;
     }
