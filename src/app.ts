@@ -13,7 +13,15 @@ app.use("/api", diffsRouter);
 
 app.use((_req, res) => { res.status(404).json({ error: "not_found" }); });
 
-app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
+  if (err?.type === "entity.parse.failed") {
+    res.status(400).json({ error: "invalid_json" });
+    return;
+  }
+  if (err?.type === "entity.too.large") {
+    res.status(413).json({ error: "payload_too_large" });
+    return;
+  }
   console.error(err);
   res.status(500).json({ error: "internal_error" });
 });
