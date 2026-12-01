@@ -32,10 +32,14 @@ test("identical state committed twice -> one snapshot row", async () => {
 
 test("fork at step 19 of 20 copies 19 pointers and adds no snapshot/node rows", async () => {
   const main = await prisma.branch.create({ data: { name: "t-main", lockedPrngSeed: 1n } });
-  for (let t = 0; t < 20; t++) await commitStep(step(main.branchId, agent.agentId, t, { run, t }));
+  const states = Array.from({ length: 20 }, (_, t) => ({ run, t }));
+  for (let t = 0; t < 20; t++) await commitStep(step(main.branchId, agent.agentId, t, states[t]!));
 
-  const snaps = await prisma.stateSnapshot.count();
-  const nodes = await prisma.executionNode.count();
+  const hashes = states.slice(0, 19).map((s) => sha256Hex(s));
+  const snaps = () => prisma.stateSnapshot.count({ where: { stateHash: { in: hashes } } });
+  const nodes = () => prisma.executionNode.count({ where: { agentId: agent.agentId } });
+  const [snapsBefore, nodesBefore] = [await snaps(), await nodes()];
+
   const r = await forkBranch({
     parent_branch_id: main.branchId, fork_lamport_tick: 19, locked_prng_seed: 1, edited_prompt: "x",
   });
@@ -43,8 +47,9 @@ test("fork at step 19 of 20 copies 19 pointers and adds no snapshot/node rows", 
   assert.equal(r.cached_steps_copied, 19);
   assert.equal(r.replay_token_cost, 0);
   assert.equal(await prisma.branchStepMap.count({ where: { branchId: r.new_branch_id, isCachedCow: true } }), 19);
-  assert.equal(await prisma.stateSnapshot.count(), snaps);
-  assert.equal(await prisma.executionNode.count(), nodes);
+  assert.equal(snapsBefore, 19);
+  assert.equal(await snaps(), snapsBefore);
+  assert.equal(await nodes(), nodesBefore);
 });
 
 test("failed fork leaves no partial rows", async () => {
