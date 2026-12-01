@@ -1,3 +1,5 @@
+import { fetchWithTimeout } from "@/lib/fetchWithTimeout";
+
 export interface Rfc6902Patch {
   op: "add" | "remove" | "replace";
   path: string;
@@ -98,7 +100,7 @@ export async function compareStates(
 
   if (typeof window !== "undefined") {
     try {
-      const res = await fetch("/api/diffs/compare", {
+      const res = await fetchWithTimeout("/api/diffs/compare", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

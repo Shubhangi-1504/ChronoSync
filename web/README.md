@@ -39,6 +39,25 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
    - Click **Export** in the toolbar to download the active timeline as `<branch_name>.chronosync.json`.
    - Click **Import** and choose a `.chronosync.json` (or `.json`) fixture file to validate and load it into the DAG immediately; valid imports are also saved to IndexedDB so they persist across reloads.
 
+## Performance
+
+Measured microbenchmark numbers (pure logic only, not full browser/DOM/Monaco rendering):
+
+- **Diff computation (`computePatches`, 1.02 MB JSON payload, 147 patches across 20 runs)**: `min=2.31 ms`, `median=2.43 ms`, `p95=3.88 ms`, `max=4.01 ms` (PRD target: `< 50 ms`).
+- **Scrub tick lookup (`buildTickMap` + `getTickDetails`, 1,000 nodes/snapshots, 10,000 random lookups)**: `avg=0.000113 ms`, `p95=0.000208 ms`, `max=0.105250 ms` (`TickMap` build: `0.822 ms`; PRD target: `< 16 ms`).
+
+Re-run both benchmarks:
+
+```bash
+# From repo root: 1 MB JSON patch benchmark
+npx tsx src/routes/jsonPatch.bench.ts
+
+# From web/: 1,000-node scrub lookup benchmark
+cd web && npx tsx scripts/bench-scrub.ts
+```
+
+*Note: These scripts measure the pure TypeScript patch and lookup functions in Node (`tsx`) and exclude browser layout, ReactFlow canvas painting, and Monaco Editor rendering time.*
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

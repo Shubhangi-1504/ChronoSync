@@ -18,6 +18,7 @@
 3. Drag the **Timeline scrubber** slider across ticks `0` through `11`, or use **keyboard scrubbing**: `ArrowLeft` / `ArrowRight` move by 1 tick and `Home` / `End` jump to the first / last tick (keys are ignored while typing in inputs or the Monaco editor).
 4. On the **Details** tab in the side panel, show the blue node highlight moving along the active branch while `lamport_tick`, `agent_id`, `state_hash`, `token_cost`, `gate_passed`, and `llm_output` update synchronously.
 5. Highlight the **`Scrub: X.X ms`** badge in the toolbar (measured via `performance.now()`, targeting `< 16 ms`).
+   - **In-app timings tip:** Drag the timeline scrubber (or press `ArrowLeft`/`ArrowRight`) to update the **`Scrub: X.X ms`** badge in the top toolbar, and click **Compare** (or click two DAG nodes) on the **Diff** tab to update the **`Diff: X.X ms`** badge in the Diff Inspector header.
 
 ## 2. Guardrail Failure Banner at T8 (1:05 – 1:40)
 
